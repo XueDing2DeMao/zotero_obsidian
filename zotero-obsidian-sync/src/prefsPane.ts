@@ -34,9 +34,27 @@ export class PrefsPane {
     if (!pane || this.boundPanes.has(pane)) return;
     this.boundPanes.add(pane);
 
+    // Disclosure only changes presentation; form values and selections stay mounted.
+    for (const name of ['location', 'scope']) {
+      const section = $(`zos-${name}-section`);
+      const key = `extensions.obsidianSync.ui.${name}Expanded`;
+      section.open = Zotero.Prefs.get(key, true) !== false;
+      section.addEventListener('toggle', () => Zotero.Prefs.set(key, section.open, true));
+    }
+
     const vaultSelect: any = $('zos-vault-select');
     const vaultPopup: any = $('zos-vault-popup');
     const vaultPathInput: any = $('zos-vault-path');
+    let discoveredVaults: VaultInfo[] = [];
+    const updateVaultSummary = () => {
+      const path = String(vaultPathInput.value ?? '').trim();
+      const vault = discoveredVaults.find(v => v.path === path);
+      $('zos-vault-summary').textContent = vault
+        ? `${vault.name}${vault.open ? '（使用中）' : ''}`
+        : path.split(/[\\/]/).filter(Boolean).pop() || '未选择笔记库';
+      $('zos-vault-summary').setAttribute('title', path);
+    };
+    vaultPathInput.addEventListener('input', updateVaultSummary);
     const configInput: any = $('zos-config-folder');
     const styleStatus: any = $('zos-style-status');
     const rootFolderInput: any = $('zos-root-folder');
@@ -123,6 +141,7 @@ export class PrefsPane {
       setPref('vaultPath', prefs.vaultPath);
       setPref('rootFolder', prefs.rootFolder);
       setPref('unfiledFolder', prefs.unfiledFolder);
+      updateVaultSummary();
       return prefs;
     };
 
@@ -155,6 +174,8 @@ export class PrefsPane {
         addItem(v.open ? `${v.name}（使用中）` : v.name, v.path);
       }
       vaultSelect.value = vaults.some(v => v.path === current) ? current : '';
+      discoveredVaults = vaults;
+      updateVaultSummary();
       setStatus(
         vaults.length > 0
           ? ''
@@ -205,6 +226,7 @@ export class PrefsPane {
       configInput.value = getConfigFolder(prefs.vaultPath);
       rootFolderInput.value = prefs.rootFolder;
       unfiledInput.value = prefs.unfiledFolder;
+      updateVaultSummary();
     };
 
     vaultSelect.addEventListener('command', () => {
@@ -281,7 +303,7 @@ export class PrefsPane {
         element.style.paddingLeft = `${row.depth * 20}px`;
         element.setAttribute('title', row.path);
         const toggle = doc.createElementNS('http://www.w3.org/1999/xhtml', row.hasChildren ? 'button' : 'span');
-        toggle.style.cssText = 'display: inline-block; width: 24px; min-width: 24px; padding: 0; margin: 0; border: none; background: transparent; color: inherit; flex-shrink: 0;';
+        toggle.setAttribute('class', 'zos-tree-toggle');
         if (row.hasChildren) {
           toggle.type = 'button';
           toggle.addEventListener('click', () => {

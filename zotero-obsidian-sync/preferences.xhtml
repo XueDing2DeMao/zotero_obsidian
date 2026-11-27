@@ -1,49 +1,76 @@
 <vbox id="zotero-obsidian-sync-prefs" onload="Zotero.ObsidianSync.prefs.onPaneLoad(window)">
 <html:style>
-#zotero-obsidian-sync-prefs { --zos-line: light-dark(#e0e0e5, #48484e); --zos-panel: light-dark(#fff, #303033); --zos-muted: light-dark(#68686e, #b0b0b8); --zos-accent: light-dark(#2673df, #85b3ff); padding: 0 8px 16px; }
+#zotero-obsidian-sync-prefs { --zos-line: light-dark(#dedee5, #505057); --zos-panel: light-dark(#fff, #303033); --zos-muted: light-dark(#6e6e78, #b8b8c0); --zos-accent: light-dark(#007aff, #85b3ff); --zos-control-height: 36px; padding: 0 8px 24px; font-size: 14px; line-height: 1.5; color-scheme: light dark; }
 #zotero-obsidian-sync-prefs * { box-sizing: border-box; }
-#zotero-obsidian-sync-prefs .zos-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
-#zotero-obsidian-sync-prefs .zos-top { margin-bottom: 18px; justify-content: flex-end; }
-#zotero-obsidian-sync-prefs .zos-section { display: block; background: var(--zos-panel); border: 1px solid var(--zos-line); border-radius: 9px; padding: 18px; margin-bottom: 14px; }
-#zotero-obsidian-sync-prefs h3 { margin: 0; font-size: 1em; font-weight: 600; }
-#zotero-obsidian-sync-prefs .zos-field { display: grid; grid-template-columns: 90px minmax(0, 1fr); align-items: center; gap: 12px; margin-top: 12px; }
-#zotero-obsidian-sync-prefs input[type="text"] { width: 100%; min-width: 0; margin: 0; padding: 7px 10px; border: 1px solid var(--zos-line); border-radius: 6px; background: var(--zos-panel); color: inherit; }
-#zotero-obsidian-sync-prefs button { margin: 0; padding: 6px 12px; border: 1px solid var(--zos-line); border-radius: 6px; background: var(--zos-panel); color: inherit; cursor: pointer; }
+#zotero-obsidian-sync-prefs .zos-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+#zotero-obsidian-sync-prefs .zos-intro { color: var(--zos-muted); margin: 0 0 20px; }
+#zotero-obsidian-sync-prefs .zos-section { display: block; min-width: 0; background: var(--zos-panel); border: 1px solid var(--zos-line); border-radius: 12px; padding: 0 20px; margin: 0 0 16px; }
+#zotero-obsidian-sync-prefs .zos-top { padding: 16px 20px; }
+#zotero-obsidian-sync-prefs .zos-top .zos-switch { font-size: 16px; font-weight: 600; }
+#zotero-obsidian-sync-prefs .zos-field { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: center; gap: 16px; margin-top: 12px; }
+#zotero-obsidian-sync-prefs input:is([type="text"], [type="password"]),
+#zotero-obsidian-sync-prefs menulist { width: 100%; min-width: 0; height: var(--zos-control-height); min-height: var(--zos-control-height); margin: 0; padding: 0 10px; border: 1px solid var(--zos-line); border-radius: 8px; background: var(--zos-panel); color: inherit; font: inherit; }
+#zotero-obsidian-sync-prefs menulist { appearance: none; }
+#zotero-obsidian-sync-prefs button { width: 96px; flex: 0 0 auto; height: var(--zos-control-height); margin: 0; padding: 0 12px; border: 1px solid var(--zos-line); border-radius: 8px; background: var(--zos-panel); color: inherit; font: inherit; cursor: pointer; white-space: nowrap; }
 #zotero-obsidian-sync-prefs button:hover { background: light-dark(#edf3ff, #39465c); }
 #zotero-obsidian-sync-prefs button:disabled { opacity: .5; cursor: default; }
-#zotero-obsidian-sync-prefs .zos-muted { color: var(--zos-muted); font-size: .92em; }
+#zotero-obsidian-sync-prefs :is(button, input, menulist, summary):focus-visible { outline: 2px solid var(--zos-accent); outline-offset: 3px; }
+#zotero-obsidian-sync-prefs .zos-muted { color: var(--zos-muted); font-size: 13px; font-weight: 400; }
 #zotero-obsidian-sync-prefs .zos-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-#zotero-obsidian-sync-prefs .zos-check { display: inline-flex; align-items: center; gap: 6px; }
-#zotero-obsidian-sync-prefs input[type="checkbox"] { accent-color: var(--zos-accent); }
-#zotero-obsidian-sync-prefs summary { cursor: pointer; font-weight: 600; }
-#zotero-obsidian-sync-prefs .zos-content { margin-top: 14px; }
-#zotero-obsidian-sync-prefs .zos-colors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; }
-#zotero-obsidian-sync-prefs .zos-color { display: flex; align-items: center; gap: 8px; }
-#zotero-obsidian-sync-prefs .zos-color label { flex-shrink: 0; }
-#zotero-obsidian-sync-prefs .zos-swatch { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
-#zos-vault-select, #zos-deletion-policy { min-width: 0; width: 100%; margin: 0; }
-#zos-collections { max-height: 280px; overflow-y: auto; margin: 12px 0; padding-top: 8px; border-top: 1px solid var(--zos-line); }
-#zos-collections > div { min-height: 32px; }
-#zos-collections label { gap: 6px; overflow-wrap: anywhere; }
-#zos-status, #zos-style-status { overflow-wrap: anywhere; margin: 8px 0 0; }
-#zotero-obsidian-sync-prefs .zos-footer { border-top: 1px solid var(--zos-line); padding-top: 18px; margin-top: 8px; }
+#zotero-obsidian-sync-prefs .zos-input-action { display: flex; gap: 8px; min-width: 0; }
+#zotero-obsidian-sync-prefs .zos-input-action input { flex: 1; }
+#zotero-obsidian-sync-prefs input[type="checkbox"] { width: 18px; height: 18px; margin: 0; flex-shrink: 0; accent-color: var(--zos-accent); }
+#zotero-obsidian-sync-prefs .zos-switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 28px; cursor: pointer; }
+#zotero-obsidian-sync-prefs .zos-switch input { appearance: none; position: relative; width: 40px; height: 24px; border-radius: 12px; background: light-dark(#bcbcc4, #666670); border: 1px solid transparent; cursor: pointer; }
+#zotero-obsidian-sync-prefs .zos-switch input::before { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #0003; }
+#zotero-obsidian-sync-prefs .zos-switch input:checked { background: #007aff; }
+#zotero-obsidian-sync-prefs .zos-switch input:checked::before { transform: translateX(16px); }
+#zotero-obsidian-sync-prefs summary { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 12px 0; list-style: none; cursor: pointer; font-size: 16px; font-weight: 600; }
+#zotero-obsidian-sync-prefs summary::-webkit-details-marker { display: none; }
+#zotero-obsidian-sync-prefs summary::after { content: ""; width: 8px; height: 8px; flex: 0 0 8px; margin-left: auto; margin-right: 4px; border-right: 1.5px solid var(--zos-muted); border-bottom: 1.5px solid var(--zos-muted); transform: rotate(-45deg); }
+#zotero-obsidian-sync-prefs details[open] > summary::after { transform: rotate(45deg); }
+#zotero-obsidian-sync-prefs details[open] > summary { border-bottom: 1px solid var(--zos-line); }
+#zotero-obsidian-sync-prefs .zos-summary-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#zotero-obsidian-sync-prefs #zos-scope-count { margin-left: auto; white-space: nowrap; }
+#zotero-obsidian-sync-prefs #zos-scope-section > summary::after { margin-left: 8px; }
+#zotero-obsidian-sync-prefs .zos-content { padding: 16px 0 20px; }
+#zotero-obsidian-sync-prefs .zos-content > .zos-field:first-child { margin-top: 0; }
+#zotero-obsidian-sync-prefs .zos-card-footer { border-top: 1px solid var(--zos-line); margin-top: 16px; padding-top: 12px; }
+#zotero-obsidian-sync-prefs .zos-end { justify-content: flex-end; }
+#zotero-obsidian-sync-prefs .zos-colors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; }
+#zotero-obsidian-sync-prefs .zos-color { display: grid; grid-template-columns: 12px 36px minmax(0, 1fr); align-items: center; gap: 8px; }
+#zotero-obsidian-sync-prefs .zos-swatch { width: 12px; height: 12px; border-radius: 50%; }
+#zos-collections { max-height: 252px; overflow-y: auto; margin: 0; scrollbar-gutter: stable; }
+#zos-collections > div { min-height: 36px; }
+#zos-collections label { gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+#zotero-obsidian-sync-prefs #zos-collections .zos-tree-toggle { display: inline-flex; align-items: center; justify-content: center; width: 24px; min-width: 24px; height: 32px; padding: 0; margin: 0; border: none; background: transparent; color: inherit; flex-shrink: 0; }
+#zos-status, #zos-style-status, #zos-vision-status { overflow-wrap: anywhere; margin: 0; min-width: 0; }
+#zotero-obsidian-sync-prefs .zos-card-footer > .zos-muted { flex: 1 1 160px; }
+#zotero-obsidian-sync-prefs .zos-footer { border-top: 1px solid var(--zos-line); padding-top: 16px; margin-top: 8px; }
+#zotero-obsidian-sync-prefs .zos-footer button { width: 104px; }
 #zotero-obsidian-sync-prefs #zos-sync-now { background: var(--zos-accent); color: light-dark(#fff, #182333); border-color: transparent; }
-#zos-progress { width: 100%; margin-top: 8px; accent-color: var(--zos-accent); }
+#zos-progress { width: 100%; margin-top: 12px; accent-color: var(--zos-accent); }
+#zotero-obsidian-sync-prefs #zos-status:not(:empty) { margin-top: 12px; }
 #zotero-obsidian-sync-prefs [hidden] { display: none !important; }
-@media (max-width: 650px) { #zotero-obsidian-sync-prefs .zos-colors { grid-template-columns: 1fr; } #zotero-obsidian-sync-prefs .zos-field { grid-template-columns: 1fr; gap: 6px; } }
+@media (max-width: 650px) { #zotero-obsidian-sync-prefs .zos-colors { grid-template-columns: 1fr; } #zotero-obsidian-sync-prefs .zos-field { grid-template-columns: 96px minmax(0, 1fr); gap: 12px; } }
+@media (max-width: 440px) { #zotero-obsidian-sync-prefs .zos-field { grid-template-columns: 1fr; gap: 6px; } #zotero-obsidian-sync-prefs .zos-section { padding-left: 16px; padding-right: 16px; } #zotero-obsidian-sync-prefs .zos-summary-meta { max-width: 100px; } }
 </html:style>
-<html:div class="zos-row zos-top"><html:label class="zos-check"><html:input type="checkbox" id="zos-auto-sync" />自动同步</html:label></html:div>
-<html:section class="zos-section">
-<html:div class="zos-row"><html:h3>同步位置</html:h3><html:button id="zos-vault-refresh">刷新</html:button></html:div>
+<html:p class="zos-intro">将文献与批注同步到你的知识库</html:p>
+<html:div class="zos-section zos-top"><html:label class="zos-switch"><html:span>自动同步</html:span><html:input type="checkbox" role="switch" id="zos-auto-sync" /></html:label></html:div>
+<html:details class="zos-section" id="zos-location-section" open="open">
+<html:summary><html:span>同步位置</html:span><html:span id="zos-vault-summary" class="zos-muted zos-summary-meta" /></html:summary>
+<html:div class="zos-content">
 <html:div class="zos-field"><html:label>笔记库</html:label><menulist id="zos-vault-select" native="true" aria-label="笔记库"><menupopup id="zos-vault-popup" /></menulist></html:div>
 <html:div class="zos-field"><html:label for="zos-vault-path">路径</html:label><html:input type="text" id="zos-vault-path" placeholder="输入笔记库完整路径" /></html:div>
 <html:div class="zos-field"><html:label for="zos-root-folder">同步目录</html:label><html:input type="text" id="zos-root-folder" /></html:div>
-</html:section>
-<html:section class="zos-section">
-<html:div class="zos-row"><html:h3>同步范围 <html:span class="zos-muted">· 我的文库</html:span></html:h3><html:span id="zos-scope-count" class="zos-muted" aria-live="polite" /></html:div>
+<html:div class="zos-row zos-card-footer zos-end"><html:button id="zos-vault-refresh">刷新</html:button></html:div>
+</html:div></html:details>
+<html:details class="zos-section" id="zos-scope-section" open="open">
+<html:summary><html:span>同步范围 <html:span class="zos-muted">· 我的文库</html:span></html:span><html:span id="zos-scope-count" class="zos-muted" aria-live="polite" /></html:summary>
+<html:div class="zos-content">
 <html:div id="zos-collections" />
-<html:div class="zos-row"><html:span class="zos-muted">子分类需单独勾选</html:span><html:button id="zos-refresh-collections">刷新分类</html:button></html:div>
-</html:section>
+<html:div class="zos-row zos-card-footer"><html:span class="zos-muted">子分类需单独勾选</html:span><html:button id="zos-refresh-collections">刷新分类</html:button></html:div>
+</html:div></html:details>
 <html:details class="zos-section"><html:summary>高亮颜色与分类</html:summary><html:div class="zos-content">
 <html:div class="zos-colors"><html:div class="zos-color">
       <html:span class="zos-swatch" style="background: #ffd400" />
@@ -85,26 +112,25 @@
       <html:label for="zos-color-aaaaaa">灰色</html:label>
       <html:input id="zos-color-aaaaaa" type="text" placeholder="未分类" />
     </html:div></html:div>
-<html:div class="zos-row zos-content"><html:span class="zos-muted">留空归入“未分类”</html:span><html:button id="zos-reset-colors">恢复默认</html:button></html:div>
+<html:div class="zos-row zos-card-footer"><html:span class="zos-muted">留空归入“未分类”</html:span><html:button id="zos-reset-colors">恢复默认</html:button></html:div>
 </html:div></html:details>
 <html:details class="zos-section"><html:summary>删除与恢复</html:summary><html:div class="zos-content">
 <html:div class="zos-field"><html:label>删除文献时</html:label><menulist id="zos-deletion-policy" native="true" aria-label="删除文献时"><menupopup><menuitem label="每次询问" value="ask" /><menuitem label="同时移除对应笔记" value="trash" /><menuitem label="保留对应笔记" value="keep" /></menupopup></menulist></html:div>
 <html:p class="zos-muted">移除的笔记移入回收站；恢复文献时恢复笔记。</html:p>
 </html:div></html:details>
 <html:details class="zos-section"><html:summary>公式与上下标识别</html:summary><html:div class="zos-content">
-<html:label class="zos-check"><html:input id="zos-vision-enabled" type="checkbox" />允许手动调用视觉模型</html:label>
+<html:label class="zos-switch"><html:span>允许手动调用视觉模型</html:span><html:input id="zos-vision-enabled" type="checkbox" role="switch" /></html:label>
 <html:div class="zos-field"><html:label>模型厂商</html:label><menulist id="zos-vision-provider" native="true" aria-label="模型厂商"><menupopup id="zos-vision-provider-popup" /></menulist></html:div>
 <html:div class="zos-field"><html:label for="zos-vision-endpoint">API 地址</html:label><html:input id="zos-vision-endpoint" type="text" placeholder="https://api.openai.com/v1/responses" /></html:div>
 <html:div class="zos-field"><html:label for="zos-vision-model">模型</html:label><html:input id="zos-vision-model" type="text" placeholder="支持图像输入的模型名称" /></html:div>
-<html:div class="zos-field"><html:label for="zos-vision-key">API Key</html:label><html:input id="zos-vision-key" type="password" autocomplete="off" style="width:100%;min-width:0" /></html:div>
-<html:div class="zos-row zos-content"><html:button id="zos-vision-test" type="button">测试连接</html:button></html:div>
-<html:p id="zos-vision-status" class="zos-muted" role="status" aria-live="polite">尚未测试</html:p>
+<html:div class="zos-field"><html:label for="zos-vision-key">API Key</html:label><html:input id="zos-vision-key" type="password" autocomplete="off" /></html:div>
+<html:div class="zos-row zos-card-footer"><html:p id="zos-vision-status" class="zos-muted" role="status" aria-live="polite">尚未测试</html:p><html:button id="zos-vision-test" type="button">测试连接</html:button></html:div>
 </html:div></html:details>
 <html:details class="zos-section"><html:summary>高级设置</html:summary><html:div class="zos-content">
-<html:div class="zos-field"><html:label for="zos-config-folder">配置目录</html:label><html:div class="zos-actions"><html:input id="zos-config-folder" type="text" placeholder=".obsidian" /><html:button id="zos-config-choose">选择目录</html:button></html:div></html:div>
+<html:div class="zos-field"><html:label for="zos-config-folder">配置目录</html:label><html:div class="zos-input-action"><html:input id="zos-config-folder" type="text" placeholder=".obsidian" /><html:button id="zos-config-choose">选择目录</html:button></html:div></html:div>
 <html:p class="zos-muted">与 Obsidian 的配置目录一致</html:p>
 <html:div class="zos-field"><html:label for="zos-unfiled-folder">未分类目录</html:label><html:input id="zos-unfiled-folder" type="text" /></html:div>
-<html:div class="zos-row zos-content"><html:span id="zos-style-status" class="zos-muted" role="status">样式 · 尚未检查</html:span><html:div class="zos-actions"><html:button id="zos-style-check">检查样式</html:button><html:button id="zos-style-repair" title="先备份，再恢复内置样式">修复样式</html:button><html:button id="zos-test">测试写入</html:button></html:div></html:div>
+<html:div class="zos-row zos-card-footer"><html:span id="zos-style-status" class="zos-muted" role="status">样式 · 尚未检查</html:span><html:div class="zos-actions"><html:button id="zos-style-check">检查样式</html:button><html:button id="zos-style-repair" title="先备份，再恢复内置样式">修复样式</html:button><html:button id="zos-test">测试写入</html:button></html:div></html:div>
 </html:div></html:details>
 <html:div class="zos-row zos-footer"><html:span class="zos-muted">包含所选分类中的已有文献</html:span><html:div class="zos-actions"><html:button id="zos-save-settings">保存设置</html:button><html:button id="zos-sync-now">立即同步</html:button></html:div></html:div>
 <html:progress id="zos-progress" max="100" value="0" hidden="hidden" aria-label="同步进度" />

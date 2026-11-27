@@ -58,6 +58,15 @@ try {
   await elements['zos-vault-select'].fire('command');
   assert.equal(elements['zos-vault-path'].value, '/vault/文献');
   assert.equal(values.get('extensions.obsidianSync.vaultPath'), '/vault/文献');
+  assert.equal(elements['zos-vault-summary'].textContent, '文献（使用中）');
+  const location = elements['zos-location-section'];
+  assert.equal(location.open, true);
+  elements['zos-root-folder'].value = '未保存目录';
+  location.open = false;
+  await location.fire('toggle');
+  assert.equal(values.get('extensions.obsidianSync.ui.locationExpanded'), false);
+  assert.equal(elements['zos-root-folder'].value, '未保存目录', 'collapse preserves unsaved fields');
+  assert.notEqual(values.get('extensions.obsidianSync.rootFolder'), '未保存目录', 'collapse does not save settings');
   await elements['zos-vault-refresh'].fire('click');
   await settle();
   assert.equal(elements['zos-vault-select'].value, '/vault/文献');
@@ -66,6 +75,7 @@ try {
   elements = makeElements(); // Zotero can recreate a pane in the same window.
   pane.onPaneLoad(window);
   await settle();
+  assert.equal(elements['zos-location-section'].open, false, 'recreated pane restores disclosure state');
   assert.equal(elements['zos-vault-select'].listeners.command.length, 1);
   vaults = {};
   await elements['zos-vault-refresh'].fire('click');
@@ -125,6 +135,10 @@ try {
   const checkbox = row => row.children[1].children[0];
   assert.equal(rows.length, 3);
   assert.equal(elements['zos-scope-count'].textContent, '已选 1 个分类');
+  elements['zos-scope-section'].open = false;
+  await elements['zos-scope-section'].fire('toggle');
+  assert.equal(elements['zos-scope-count'].textContent, '已选 1 个分类', 'collapsed scope retains summary');
+  assert.equal(elements['zos-collections'].children, rows, 'collapse keeps selection controls mounted');
   assert.equal(rows[2].style.paddingLeft, '40px');
   assert.equal(rows[2].children[1].children[1].textContent, ' Grand:child');
   assert.equal(rows[2].attributes.title, 'Obsidian 测试/Sub/Grand child');
