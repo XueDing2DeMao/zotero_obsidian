@@ -14,11 +14,20 @@ function commentMarkdown(value: string): string {
     : escapeHTML(value).replace(/\r?\n/g, '<br />');
 }
 
-/** Math must remain outside inline HTML; plain excerpts retain their highlight color. */
+/** Keep math outside HTML and give MathJax the same translucent background as text. */
 function highlightMarkdown(value: string, background: string): string {
   return value.split(/(\$\$[\s\S]*?\$\$|(?<!\\)\$[^$\n]+?(?<!\\)\$)/g)
     .map((part, index) => {
-      if (index % 2) return part.startsWith('$$') ? `\n\n${part}\n\n` : part;
+      if (index % 2) {
+        const display = part.startsWith('$$');
+        const delimiter = display ? '$$' : '$';
+        const tex = part.slice(delimiter.length, -delimiter.length).trim();
+        // Color is derived only from the validated annotation color, never from model text.
+        // This is an export decoration: annotationText itself stays clean LaTeX.
+        const colored = /^#[0-9a-f]{8}$/i.test(background)
+          ? `\\bbox[0px,background-color:${background}]{${tex}${display ? '\n' : ''}}` : tex;
+        return display ? `\n\n$$\n${colored}\n$$\n\n` : `$${colored}$`;
+      }
       if (!part.trim()) return part;
       return `<span class="highlight" style="background-color: ${background}">${commentMarkdown(part)}</span>`;
     }).join('');

@@ -61,5 +61,22 @@ try {
     assert.ok(filled.includes('page=1&annotation=HIGH0001'));
     assert.ok(missing.includes('zotero://open-pdf/library/items/PDF00001?page=1&annotation=HIGH0001'));
   }
+  annotations[0].annotationText='The $M_{6}C$ carbide.\n\n$$\nx_i^2 = 1\n$$';
+  annotations[0].annotationComment='User math $y_i$';
+  const mathSource=annotations[0].annotationText;
+  const mathItem={getAttachments:()=>[1]};
+  for(const color of ['#ffd400','#ff6666','#123456']) {
+    annotations[0].annotationColor=color;
+    const colored=await updateAnnotations(original,mathItem);
+    assert.ok(colored.includes('$\\bbox[0px,background-color:'+color+'80]{M_{6}C}$'));
+    assert.ok(colored.includes('> $$\n> \\bbox[0px,background-color:'+color+'80]{x_i^2 = 1\n> }\n> $$'));
+    assert.ok(colored.includes('User math $y_i$'),'comments do not inherit excerpt color');
+    assert.equal(annotations[0].annotationText,mathSource,'export does not alter Zotero text');
+    assert.equal(await updateAnnotations(colored,mathItem),colored,'repeat sync never nests color wrappers');
+  }
+  annotations[0].annotationColor='invalid';
+  const noColor=await updateAnnotations(original,mathItem);
+  assert.ok(noColor.includes('$M_{6}C$'));
+  assert.ok(!noColor.includes('\\bbox['),'invalid color is never inserted into LaTeX');
   console.log('✅ highlight, note colors, category grouping and text section tests passed');
 } finally { await rm(dir, { recursive: true, force: true }); }

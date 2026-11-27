@@ -2,7 +2,7 @@
 
 将 Zotero 文献、PDF 高亮与批注同步到 Obsidian，并保留个人手写笔记。**只需安装 Zotero 插件，无需安装 Obsidian 插件。**
 
-当前版本：**v1.5.0（1.5.0）**。
+当前版本：**v1.5.1（1.5.1）**。
 
 ## 功能
 
@@ -17,7 +17,7 @@
 
 ## 安装
 
-下载 [v1.5.0 安装包](zotero-obsidian-sync/zotero-obsidian-sync-v1.5.0.xpi)。在 GitHub 文件页面点击下载原始文件，保留 `.xpi` 扩展名，无需解压。
+下载 [v1.5.1 安装包](zotero-obsidian-sync/zotero-obsidian-sync-v1.5.1.xpi)。在 GitHub 文件页面点击下载原始文件，保留 `.xpi` 扩展名，无需解压。
 
 1. 打开 Zotero → **工具 → 插件**。
 2. 点击齿轮 → **从文件安装插件**，选择下载的 XPI。
@@ -201,7 +201,7 @@ npm run xpi
 
 按钮处理期间显示“…”；完成后显示“✓”；失败显示“!”。悬停查看当前阶段或错误原因，失败后可再次点击重试。重复识别得到相同正文时不重复保存。
 
-Zotero 摘录正文保存 LaTeX 源码，Obsidian 通过 `$...$` 和 `$$...$$` 渲染上下标/公式。公式片段位于 HTML 高亮标签之外，普通文字仍保留高亮颜色。该功能不为 Zotero 阅读器增加数学渲染器，也不修改 PDF 文件本身。
+Zotero 摘录正文保存 LaTeX 源码，Obsidian 通过 `$...$` 和 `$$...$$` 渲染上下标/公式。公式片段位于 HTML 高亮标签之外，导出时使用 MathJax 背景框赋予与文字相同的高亮颜色和透明度；Zotero 正文不加入颜色命令。该功能不为 Zotero 阅读器增加数学渲染器，也不修改 PDF 文件本身。
 
 写入前将原正文、原评论与坐标备份到 Zotero 数据目录的 `zotero-obsidian-sync/annotation-comment-backups/`（沿用旧目录名，其中包含原正文）。模型、截图或备份失败时不写入；识别期间正文或标注区域发生变化时停止写入；保存失败恢复内存中的原正文。评论编辑不受影响。
 
@@ -228,6 +228,12 @@ Zotero 摘录正文保存 LaTeX 源码，Obsidian 通过 `$...$` 和 `$$...$$` �
 - 可用 `git worktree add ../zotero_obsidian-pre-vision backup/pre-vision-20261127` 创建旧版本独立目录，不必丢弃当前修改。
 
 ## 版本记录
+
+### v1.5.1（公式背景色）
+
+修复 LaTeX 公式独立渲染后没有高亮颜色的问题。导出时为正文中的行内/独立公式添加 `\bbox[0px,background-color:#RRGGBB80]{...}`，保持与普通文字一致的标注颜色和半透明背景；仅使用经过校验的颜色值。评论、引用和时间不染色，不修改 Zotero 中保存的公式，不重复调用识别模型。安装后进行普通同步即可更新现有笔记。
+
+已使用本机 Obsidian 包内的 MathJax 渲染器独立测试并检查截图，验证黄色、红色、蓝色、自定义颜色、分式、多行公式与编号公式；回归测试覆盖重复同步不叠加背景命令、改色和无效颜色回退。MathJax 的颜色参数不直接接受八位十六进制值，因此通过背景样式传递透明度。参考：[MathJax bbox](https://docs.mathjax.org/en/v3.0/input/tex/extensions/bbox.html)。未直接操作用户正在运行的 Obsidian 窗口。回退标签：`backup/pre-math-color-20261128`。
 
 ### v1.5.0（识别结果写入标注正文）
 
