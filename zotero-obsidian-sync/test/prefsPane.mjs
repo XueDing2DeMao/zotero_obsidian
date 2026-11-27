@@ -35,9 +35,11 @@ try {
   const window = { document: { getElementById: id => elements[id], createElementNS: () => new Element(), createXULElement: tag => { assert.equal(tag, 'menuitem'); return new Element(); } } };
   let categoriesChanged = 0;
   let syncRequests = 0;
+  const syncModes = [];
   const pane = new PrefsPane({
     onCategoriesChanged: () => { categoriesChanged++; },
-    onSyncNow: async (prefs, onProgress) => {
+    onSyncNow: async (prefs, onProgress, manualVision) => {
+      syncModes.push(manualVision);
       syncRequests++;
       assert.deepEqual(JSON.parse(values.get('extensions.obsidianSync.collectionKeys')), ['COLL0002']);
       onProgress({ phase: 'syncing', processed: 1, total: 2, title: 'Historical paper' });
@@ -189,6 +191,13 @@ try {
   await elements['zos-save-settings'].fire('click');
   assert.match(elements['zos-status'].textContent, /HTTPS/);
   assert.equal(values.get('extensions.obsidianSync.vision.endpoint'), 'https://api.openai.com/v1/responses');
+  elements['zos-vision-endpoint'].value = 'https://api.openai.com/v1/responses';
+  checkbox(rows[1]).checked = true;
+  await elements['zos-vision-run'].fire('click');
+  assert.equal(syncModes.at(-1), true, 'recognition requires the dedicated button');
+  await elements['zos-sync-now'].fire('click');
+  assert.equal(syncModes.at(-1), false, 'ordinary manual sync never enables recognition');
+  assert.equal(elements['zos-vision-run'].attributes.disabled, undefined);
   // Connection tests use unsaved form values and the real image request path.
   elements['zos-vision-endpoint'].value = 'https://example.test/v1/responses';
   elements['zos-vision-model'].value = 'unsaved-model';

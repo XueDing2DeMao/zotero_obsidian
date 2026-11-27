@@ -92,16 +92,17 @@
 <html:p class="zos-muted">移除的笔记移入回收站；恢复文献时恢复笔记。</html:p>
 </html:div></html:details>
 <html:details class="zos-section"><html:summary>公式与上下标识别</html:summary><html:div class="zos-content">
-<html:label class="zos-check"><html:input id="zos-vision-enabled" type="checkbox" />启用视觉模型识别</html:label>
-<html:p class="zos-muted">自动检查公式、上下标和 PDF 排版；疑似标注及区域截图调用模型，普通文字直接同步。可给漏检标注加“公式”或“上下标”标签。</html:p>
+<html:label class="zos-check"><html:input id="zos-vision-enabled" type="checkbox" />允许手动调用视觉模型</html:label>
+<html:p class="zos-muted">仅点击下方按钮时检查所选同步分类中的公式、上下标和 PDF 排版并调用模型。自动同步与“立即同步”均不触发识别；已有识别结果保留。</html:p>
 <html:div class="zos-field"><html:label for="zos-vision-endpoint">API 地址</html:label><html:input id="zos-vision-endpoint" type="text" placeholder="https://api.openai.com/v1/responses" /></html:div>
 <html:p class="zos-muted">智谱示例：https://open.bigmodel.cn/api/paas/v4/chat/completions；需选择支持图片输入的模型，例如 glm-4.6v。</html:p>
 <html:div class="zos-field"><html:label for="zos-vision-model">模型</html:label><html:input id="zos-vision-model" type="text" placeholder="支持图像输入的模型名称" /></html:div>
 <html:div class="zos-field"><html:label for="zos-vision-key">API Key</html:label><html:input id="zos-vision-key" type="password" autocomplete="off" style="width:100%;min-width:0" /></html:div>
 <html:div class="zos-row zos-content"><html:span class="zos-muted">测试当前填写的配置，无需先保存；发送一张内置示例图，会产生少量 API 用量。</html:span><html:button id="zos-vision-test" type="button">测试连接</html:button></html:div>
+<html:div class="zos-content"><html:button id="zos-vision-run" type="button">识别公式与上下标（所选分类）</html:button></html:div>
 <html:p id="zos-vision-status" class="zos-muted" role="status" aria-live="polite">尚未测试</html:p>
 <html:p class="zos-muted">支持 Responses 和 Chat Completions API，截图与选中文字发送至上述服务，按服务规则计费。密钥保存在本机 Zotero 设置中（未加密），不写入笔记或缓存。</html:p>
-<html:p class="zos-muted">结果和截图自动缓存，未变化的标注不重复调用。识别失败保留原文并提示；请核对公式。手工修改的识别段落优先保留。</html:p>
+<html:p class="zos-muted">结果和截图自动缓存，未变化的标注不重复调用。识别失败保留原文并提示；下次点击识别按钮才重试。请核对公式。手工修改的识别段落优先保留。</html:p>
 </html:div></html:details>
 <html:details class="zos-section"><html:summary>高级设置</html:summary><html:div class="zos-content">
 <html:div class="zos-field"><html:label for="zos-config-folder">配置目录</html:label><html:div class="zos-actions"><html:input id="zos-config-folder" type="text" placeholder=".obsidian" /><html:button id="zos-config-choose">选择目录</html:button></html:div></html:div>

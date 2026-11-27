@@ -109,14 +109,14 @@ export class AnnotationVision {
   private pdf = new PDFRegionReader();
   private opened = false;
   private openError: unknown;
-  constructor(private vault: string, private existing: string, private attachment: any) {}
+  constructor(private vault: string, private existing: string, private attachment: any, private manualVision = false) {}
 
   async enhance(annotation: any): Promise<string | undefined> {
     const id = `${this.attachment.libraryID}-${this.attachment.key}-${annotation.key}`;
     if (!/^[\w-]+$/.test(id)) return undefined;
     const previous = existingVisionBlock(this.existing, id);
     const wrap = (block: string) => `<!-- zos:vision:${id}:start -->\n${block}\n<!-- zos:vision:${id}:end -->`;
-    if (!this.settings.enabled) return previous === undefined ? undefined : wrap(previous);
+    if (!this.manualVision || !this.settings.enabled) return previous === undefined ? undefined : wrap(previous);
     if (!['highlight', 'underline', 'image'].includes(annotation.annotationType) || !this.attachment.isPDFAttachment?.()) return undefined;
     const cacheDir = PathUtils.join(this.vault, '.zotero-obsidian-sync', 'vision-cache');
     const cachePath = PathUtils.join(cacheDir, id + '.json');
@@ -184,8 +184,8 @@ export class AnnotationVision {
       const detail = recognitionFailure(stage, error);
       Zotero.debug?.(`Obsidian Sync vision ${id}: ${detail}`);
       // Keep the last good result on transient failure; don't replace it with degraded text.
-      if (previous !== undefined) return wrap(previous) + `\n\n【公式识别未更新：${detail}；请重试同步】`;
-      return `${String(annotation.annotationText || '').replace(/</g, '&lt;').replace(/>/g, '&gt;')}\n\n【公式/上下标待识别：${detail}；请重试同步】${imageLinks ? '\n\n' + imageLinks : ''}`;
+      if (previous !== undefined) return wrap(previous) + `\n\n【公式识别未更新：${detail}；请点击“识别公式与上下标”重试】`;
+      return `${String(annotation.annotationText || '').replace(/</g, '&lt;').replace(/>/g, '&gt;')}\n\n【公式/上下标待识别：${detail}；请点击“识别公式与上下标”重试】${imageLinks ? '\n\n' + imageLinks : ''}`;
     }
   }
   close(): void { this.pdf.close(); }

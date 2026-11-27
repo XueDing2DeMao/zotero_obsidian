@@ -1,3 +1,4 @@
+import { getVisionSettings, validateVisionSettings } from './vision/settings';
 import { syncRestoredNotes } from './engine/restorations';
 import { syncDeletedNotes } from './engine/deletions';
 import { getSelectedCollectionKeys } from './syncScope';
@@ -42,7 +43,7 @@ export class ObsidianSyncAddon {
     );
     (this as any).prefsPane = new PrefsPane({
       onCategoriesChanged: () => this.events.schedule(),
-      onSyncNow: (prefs, onProgress) => this.syncAll(prefs, true, getSelectedCollectionKeys(), onProgress),
+      onSyncNow: (prefs, onProgress, manualVision) => this.syncAll(prefs, true, getSelectedCollectionKeys(), onProgress, manualVision),
     });
     await this.state.load();
     this.events.start();
@@ -67,7 +68,12 @@ export class ObsidianSyncAddon {
     return this.syncAll(getPrefs(), true, getSelectedCollectionKeys());
   }
 
-  async syncAll(prefs: PluginPrefs, ui: boolean, collectionKeys?: string[], onProgress?: (progress: SyncProgress) => void): Promise<SyncReport> {
+  async syncAll(prefs: PluginPrefs, ui: boolean, collectionKeys?: string[], onProgress?: (progress: SyncProgress) => void, manualVision = false): Promise<SyncReport> {
+    if (manualVision) {
+      const vision = getVisionSettings();
+      if (!vision.enabled) throw new Error('请先勾选“允许手动调用视觉模型”并保存设置');
+      validateVisionSettings(vision);
+    }
     if (this.syncRunning) {
       throw new Error('已有同步任务正在进行，请稍候。');
     }
@@ -78,6 +84,7 @@ export class ObsidianSyncAddon {
       progressWindow?.changeHeadline('正在准备 Obsidian 同步…');
       progressWindow?.show();
       this.activeSync = this.engine.syncAll({
+        manualVision,
         collectionKeys,
         onProgress: progress => {
           onProgress?.(progress);
