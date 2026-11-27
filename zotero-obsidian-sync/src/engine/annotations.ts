@@ -1,9 +1,17 @@
 import { getAnnotationCategories } from '../annotationCategories';
+import { AnnotationVision } from '../vision/annotationVision';
 import { ANNOTATIONS_BEGIN, ANNOTATIONS_END } from '../template/noteTemplate';
 
 function escapeHTML(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+/** Keep user-supplied LaTeX outside HTML spans so Obsidian can render it. */
+function commentMarkdown(value: string): string {
+  return /\$|<\/?(?:sup|sub)>/.test(value)
+    ? value.replace(/<!--[\s\S]*?-->/g, '').replace(/<(?!\/?(?:sup|sub)>)(?:\/?[A-Za-z][^>]*|![^>]*)>/g, escapeHTML)
+    : escapeHTML(value).replace(/\r?\n/g, '<br />');
 }
 
 function citationLabel(item: any, page: string): string {
@@ -37,7 +45,7 @@ function annotationTime(value: unknown): string {
 }
 
 /** Rebuild the managed block from live annotations, including removals. */
-export async function updateAnnotations(content: string, item: any): Promise<string> {
+export async function updateAnnotations(content: string, item: any, vaultPath?: string): Promise<string> {
   const lines = [ANNOTATIONS_BEGIN, '## 高亮与批注', ''];
   const categories = getAnnotationCategories();
   const groups = new Map<string, string[]>();
@@ -48,42 +56,48 @@ export async function updateAnnotations(content: string, item: any): Promise<str
     const annotations = [...attachment.getAnnotations()]
       .filter((a: any) => !a.deleted)
       .sort((a: any, b: any) => String(a.annotationSortIndex ?? '').localeCompare(String(b.annotationSortIndex ?? '')));
-    for (const a of annotations) {
-      const category = categories[String(a.annotationColor ?? '').toLowerCase()] || '未分类';
-      const isText = a.annotationType === 'text';
-      if (!isText && !groups.has(category)) groups.set(category, []);
-      const entry = isText ? textEntries : groups.get(category)!;
-      const page = String(a.annotationPageLabel ?? '');
-      let pageIndex = 0;
-      try { pageIndex = JSON.parse(a.annotationPosition || '{}').pageIndex ?? 0; } catch { /* use first page */ }
-      const uri = `zotero://open-pdf/library/items/${attachment.key}?page=${Number(pageIndex) + 1}&annotation=${a.key}`;
-      const parts: string[] = [];
-      const validColor = /^#[0-9a-f]{6}$/i.test(String(a.annotationColor ?? ''));
-      const color = validColor ? String(a.annotationColor) : 'currentColor';
-      if (isText) {
-        const text = String(a.annotationComment ?? a.annotationText ?? '');
-        if (text) parts.push(`<span style="color: ${color}">${escapeHTML(text).replace(/\r?\n/g, '<br />')}</span>`);
-      } else {
-        if (a.annotationText) {
-          const text = escapeHTML(String(a.annotationText)).replace(/\r?\n/g, '<br />');
-          parts.push(`<span class="highlight" style="background-color: ${validColor ? color + '80' : 'transparent'}">${text}</span>`);
+    const vision = vaultPath ? new AnnotationVision(vaultPath, content, attachment) : undefined;
+    try {
+      for (const a of annotations) {
+        const category = categories[String(a.annotationColor ?? '').toLowerCase()] || '未分类';
+        const isText = a.annotationType === 'text';
+        if (!isText && !groups.has(category)) groups.set(category, []);
+        const entry = isText ? textEntries : groups.get(category)!;
+        const page = String(a.annotationPageLabel ?? '');
+        let pageIndex = 0;
+        try { pageIndex = JSON.parse(a.annotationPosition || '{}').pageIndex ?? 0; } catch { /* use first page */ }
+        const uri = `zotero://open-pdf/library/items/${attachment.key}?page=${Number(pageIndex) + 1}&annotation=${a.key}`;
+        const parts: string[] = [];
+        const recognized = await vision?.enhance(a);
+        const validColor = /^#[0-9a-f]{6}$/i.test(String(a.annotationColor ?? ''));
+        const color = validColor ? String(a.annotationColor) : 'currentColor';
+        if (isText) {
+          const text = String(a.annotationComment ?? a.annotationText ?? '');
+          if (text) parts.push(/\$|<\/?(?:sup|sub)>/.test(text) ? commentMarkdown(text)
+            : `<span style="color: ${color}">${escapeHTML(text).replace(/\r?\n/g, '<br />')}</span>`);
+        } else {
+          if (recognized !== undefined) parts.push(recognized);
+          else if (a.annotationText) {
+            const text = escapeHTML(String(a.annotationText)).replace(/\r?\n/g, '<br />');
+            parts.push(`<span class="highlight" style="background-color: ${validColor ? color + '80' : 'transparent'}">${text}</span>`);
+          }
+          if (a.annotationComment) parts.push(commentMarkdown(String(a.annotationComment)));
         }
-        if (a.annotationComment) parts.push(escapeHTML(String(a.annotationComment)).replace(/\r?\n/g, '<br />'));
+        const tags = [...new Set<string>((a.getTags?.() ?? []).map((tag: any) => String(tag.tag ?? '').trim()).filter(Boolean))];
+        if (tags.length) {
+          parts.push(tags.map(tag => {
+            // Preserve the original label if it cannot be an Obsidian hashtag.
+            if (/^[\p{L}\p{N}_/-]+$/u.test(tag) && /[\p{L}_-]/u.test(tag) && !tag.startsWith('/') && !tag.endsWith('/') && !tag.includes('//')) return `#${tag}`;
+            return `<a class="tag" href="obsidian://search?query=${encodeURIComponent(JSON.stringify(tag))}">#${escapeHTML(tag)}</a>`;
+          }).join(' '));
+        }
+        parts.push(`([${citationLabel(item, page)}](${uri}))`);
+        const time = annotationTime(a.dateAdded);
+        if (time) parts.push(`<span style="font-size:12px; color: #bdbdbd">${time}</span>`);
+        // An invisible separator prevents consecutive Markdown quotes merging into one frame.
+        entry.push(parts.map(part => part.split('\n').map(line => `> ${line}`).join('\n')).join('\n>\n'), '', '<!-- zos:annotation -->', '');
       }
-      const tags = [...new Set<string>((a.getTags?.() ?? []).map((tag: any) => String(tag.tag ?? '').trim()).filter(Boolean))];
-      if (tags.length) {
-        parts.push(tags.map(tag => {
-          // Preserve the original label if it cannot be an Obsidian hashtag.
-          if (/^[\p{L}\p{N}_/-]+$/u.test(tag) && /[\p{L}_-]/u.test(tag) && !tag.startsWith('/') && !tag.endsWith('/') && !tag.includes('//')) return `#${tag}`;
-          return `<a class="tag" href="obsidian://search?query=${encodeURIComponent(JSON.stringify(tag))}">#${escapeHTML(tag)}</a>`;
-        }).join(' '));
-      }
-      parts.push(`([${citationLabel(item, page)}](${uri}))`);
-      const time = annotationTime(a.dateAdded);
-      if (time) parts.push(`<span style="font-size:12px; color: #bdbdbd">${time}</span>`);
-      // An invisible separator prevents consecutive Markdown quotes merging into one frame.
-      entry.push(parts.map(part => `> ${part}`).join('\n>\n'), '', '<!-- zos:annotation -->', '');
-    }
+    } finally { vision?.close(); }
   }
   for (const [category, entries] of groups) {
     lines.push(`### ${category.replace(/[\\`*_{}\[\]<>#|]/g, '\\$&')}`, '', ...entries);

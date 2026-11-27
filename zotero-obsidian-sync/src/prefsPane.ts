@@ -1,4 +1,5 @@
 import { getConfigFolder, saveConfigFolder } from './template/obsidianConfig';
+import { getVisionSettings, saveVisionSettings, validateVisionSettings } from './vision/settings';
 import { inspectStyles, repairStyles } from './template/tagStyles';
 import { getDeletionPolicy, setDeletionPolicy, DeletionPolicy } from './engine/deletions';
 import { getSelectedCollectionKeys, saveSelectedCollectionKeys } from './syncScope';
@@ -39,6 +40,17 @@ export class PrefsPane {
     const rootFolderInput: any = $('zos-root-folder');
     const unfiledInput: any = $('zos-unfiled-folder');
     const statusEl: any = $('zos-status');
+    const visionSettings = getVisionSettings();
+    $('zos-vision-enabled').checked = visionSettings.enabled;
+    $('zos-vision-endpoint').value = visionSettings.endpoint;
+    $('zos-vision-model').value = visionSettings.model;
+    $('zos-vision-key').value = visionSettings.apiKey;
+    const readVisionSettings = () => ({
+      enabled: !!$('zos-vision-enabled').checked,
+      endpoint: String($('zos-vision-endpoint').value ?? '').trim(),
+      model: String($('zos-vision-model').value ?? '').trim(),
+      apiKey: String($('zos-vision-key').value ?? '').trim(),
+    });
 
     const setStatus = (text: string) => {
       statusEl.textContent = text;
@@ -312,9 +324,12 @@ export class PrefsPane {
       setStatus('已恢复默认，点击“保存设置”生效。');
     });
     const saveSettings = () => {
+      const vision = readVisionSettings();
+      validateVisionSettings(vision);
       // Validate/persist the config folder before changing the shared sync settings.
       const vault = String(vaultPathInput.value ?? '').trim();
       configInput.value = saveConfigFolder(vault, String(configInput.value ?? '').trim());
+      saveVisionSettings(vision);
       saveScope();
       const previous = getAnnotationCategories();
       const next = { ...previous };

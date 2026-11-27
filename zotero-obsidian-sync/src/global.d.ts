@@ -11,6 +11,7 @@ declare const Services: any;
 declare const ChromeUtils: any;
 
 declare const IOUtils: {
+  write(path: string, data: Uint8Array, options?: { tmpPath?: string }): Promise<void>;
   exists(path: string): Promise<boolean>;
   getChildren(path: string): Promise<string[]>;
   readUTF8(path: string): Promise<string>;

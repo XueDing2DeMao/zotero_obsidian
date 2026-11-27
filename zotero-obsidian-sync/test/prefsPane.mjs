@@ -175,6 +175,20 @@ try {
   await elements['zos-sync-now'].fire('click');
   assert.equal(syncRequests, 1, 'empty scope must not trigger full sync');
   assert.match(elements['zos-status'].textContent, /请先选择/);
+  elements['zos-vision-enabled'].checked = true;
+  elements['zos-vision-key'].value = '';
+  await elements['zos-save-settings'].fire('click');
+  assert.match(elements['zos-status'].textContent, /API Key/);
+  assert.notEqual(values.get('extensions.obsidianSync.vision.enabled'), true);
+  elements['zos-vision-key'].value = 'test-only-key';
+  elements['zos-vision-model'].value = 'vision-test';
+  await elements['zos-save-settings'].fire('click');
+  assert.equal(values.get('extensions.obsidianSync.vision.enabled'), true);
+  assert.equal(values.get('extensions.obsidianSync.vision.model'), 'vision-test');
+  elements['zos-vision-endpoint'].value = 'http://insecure.example/v1/responses';
+  await elements['zos-save-settings'].fire('click');
+  assert.match(elements['zos-status'].textContent, /HTTPS/);
+  assert.equal(values.get('extensions.obsidianSync.vision.endpoint'), 'https://api.openai.com/v1/responses');
   console.log('✅ preference menu, scope, progress and color settings tests passed');
 } finally {
   rmSync(dir, { recursive: true, force: true });
