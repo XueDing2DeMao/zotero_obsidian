@@ -193,11 +193,7 @@ try {
   assert.equal(values.get('extensions.obsidianSync.vision.endpoint'), 'https://api.openai.com/v1/responses');
   elements['zos-vision-endpoint'].value = 'https://api.openai.com/v1/responses';
   checkbox(rows[1]).checked = true;
-  await elements['zos-vision-run'].fire('click');
-  assert.equal(syncModes.at(-1), true, 'recognition requires the dedicated button');
-  await elements['zos-sync-now'].fire('click');
-  assert.equal(syncModes.at(-1), false, 'ordinary manual sync never enables recognition');
-  assert.equal(elements['zos-vision-run'].attributes.disabled, undefined);
+  assert.ok(!elements['zos-vision-run'], 'batch recognition button removed');
   // Connection tests use unsaved form values and the real image request path.
   elements['zos-vision-endpoint'].value = 'https://example.test/v1/responses';
   elements['zos-vision-model'].value = 'unsaved-model';

@@ -12,7 +12,7 @@ import { StateStore } from '../state/stateStore';
 import { testVaultWritable } from '../vault/vaultStore';
 
 export interface SyncOptions {
-  manualVision?: boolean;
+  onlyItemKey?: string;
   vaultPath: string;
   rootFolder: string;
   unfiledFolder: string;
@@ -124,6 +124,7 @@ export class SyncEngine {
     for (let offset = 0; offset < ids.length; offset += 100) {
       const batch = await Zotero.Items.getAsync(ids.slice(offset, offset + 100));
       items.push(...batch.filter(item => item.isRegularItem() && !item.deleted
+        && (!options.onlyItemKey || item.key === options.onlyItemKey)
         && (!selectedKeys || item.getCollections().some(id => tree.byID.has(id)))));
       await new Promise(r => setTimeout(r, 0));
     }
@@ -158,7 +159,7 @@ export class SyncEngine {
           options.truncateTitle,
           this.state,
           journalRanks,
-          options.manualVision === true,
+          false,
         );
         if (result.movedFrom) oldFolders.add(result.movedFrom.slice(0, result.movedFrom.lastIndexOf('/')));
         if (result.action === 'created') report.created++;
