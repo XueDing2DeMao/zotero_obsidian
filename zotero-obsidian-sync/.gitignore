@@ -1,0 +1,5 @@
+node_modules/
+build/
+*.xpi
+*.tmp
+.DS_Store

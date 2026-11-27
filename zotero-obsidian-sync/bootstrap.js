@@ -1,0 +1,37 @@
+/**
+ * Zotero Obsidian Sync — bootstrap.
+ * Modeled on the official Make It Red example for Zotero 7.
+ */
+
+async function install() {}
+
+async function startup({ id, version, rootURI }, reason) {
+  await Zotero.PreferencePanes.register({
+    pluginID: 'obsidian-sync@zotero-obsidian',
+    src: rootURI + 'preferences.xhtml',
+    label: 'Obsidian 同步',
+  });
+
+  // Runs in this bootstrap scope: Zotero / Services / Components /
+  // IOUtils / PathUtils are all available as globals.
+  Services.scriptloader.loadSubScript(rootURI + 'content/scripts/main.js');
+  await Zotero.ObsidianSync.init({ id, version, rootURI });
+}
+
+async function onMainWindowLoad({ window }, reason) {
+  await Zotero.ObsidianSync?.onMainWindowLoad(window);
+}
+
+async function onMainWindowUnload({ window }, reason) {
+  await Zotero.ObsidianSync?.onMainWindowUnload(window);
+}
+
+async function shutdown({ id, version, resourceURI, rootURI }, reason) {
+  if (reason === (typeof APP_SHUTDOWN !== 'undefined' ? APP_SHUTDOWN : 3)) {
+    return;
+  }
+  await Zotero.ObsidianSync?.destroy(reason);
+  Zotero.ObsidianSync = undefined;
+}
+
+async function uninstall() {}

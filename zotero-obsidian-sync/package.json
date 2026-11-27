@@ -1,0 +1,16 @@
+{
+  "name": "zotero-obsidian-sync",
+  "version": "0.1.0",
+  "description": "Sync Zotero literature, annotations and highlights into Obsidian vault notes.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && node esbuild.config.mjs",
+    "test": "npm run build && node test/run.mjs && node test/smoke.mjs",
+    "xpi": "npm run build && cd build && zip -qr ../zotero-obsidian-sync.xpi ."
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.10",
+    "typescript": "^5.9.3"
+  }
+}
