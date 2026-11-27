@@ -1,10 +1,11 @@
+import { journalLabel, JournalRanks } from './journalMetrics';
 import { restoreItemNote } from './restorations';
 import { updateAnnotations } from './annotations';
 /**
  * Item → note conversion and conflict-safe file placement.
  */
 
-import { sanitizeTitle, joinVaultPath } from '../paths';
+import { sanitizeTitle, joinVaultPath, literatureFilename } from '../paths';
 import {
   NoteItemData,
   renderNote,
@@ -40,6 +41,7 @@ export function buildItemData(
   libraryName: string,
   rootFolder: string,
   unfiledFolder: string,
+  journalRanks?: JournalRanks,
 ): { data: NoteItemData; primaryCollectionKey: string | null } {
   const title = (item.getField('title') ?? '').trim() || item.key;
   const creators = item.getCreators() ?? [];
@@ -73,6 +75,7 @@ export function buildItemData(
     lastAuthor,
     authorCount: authors.length,
     doi: (item.getField('DOI') ?? '').trim(),
+    journal: journalLabel(item, journalRanks),
     itemType,
     libraryName,
     itemKey: item.key,
@@ -125,6 +128,7 @@ export async function syncItemNote(
   unfiledFolder: string,
   truncateTitle: number,
   state: StateStore,
+  journalRanks?: JournalRanks,
 ): Promise<SyncedNoteResult> {
   await restoreItemNote(state, vaultPath, libraryID, item.key);
   const { data, primaryCollectionKey } = buildItemData(
@@ -133,6 +137,7 @@ export async function syncItemNote(
     libraryName,
     rootFolder,
     unfiledFolder,
+    journalRanks,
   );
 
   // 1. remember the previous note path (if any) for this key
@@ -144,21 +149,26 @@ export async function syncItemNote(
     }
   }
 
+  const creators = item.getCreators() ?? [];
+  const authorID = (Zotero as any).CreatorTypes?.getID?.('author');
+  const author = creators.find((c: any) => c.creatorType === 'author' || (authorID !== undefined && c.creatorTypeID === authorID)) ?? creators[0];
+  const filenameBase = literatureFilename(String(item.getField('date') ?? ''), author, data.title);
+
   // 2. resolve target path
   let notePath = await resolveNotePath(
     vaultPath,
     data.primaryCollectionPath ?? joinVaultPath(rootFolder, unfiledFolder),
-    data.title,
+    filenameBase,
     item.key,
-    truncateTitle,
+    Number.MAX_SAFE_INTEGER,
   );
 
   let movedFrom: string | undefined;
   if (previous && await exists(absPath(vaultPath, previous))) {
     const previousFolder = previous.slice(0, previous.lastIndexOf('/'));
     const targetFolder = data.primaryCollectionPath ?? joinVaultPath(rootFolder, unfiledFolder);
-    if (previousFolder === targetFolder) {
-      // Preserve existing filenames (including collision suffixes) within a folder.
+    if (notePath === previous || (previousFolder === targetFolder && state.getItem(libraryID, item.key)?.filenameBase === filenameBase)) {
+      // Preserve collision suffixes while naming metadata and folder remain unchanged.
       notePath = previous;
     } else {
       // Even a second file with the same item key may contain different handwriting.
@@ -211,6 +221,7 @@ export async function syncItemNote(
 
   const itemState: ItemState = {
     notePath,
+    filenameBase,
     primaryCollection: primaryCollectionKey,
     collections: (item.getCollections?.() ?? [])
       .map((id: number) => tree.byID.get(id)?.key)

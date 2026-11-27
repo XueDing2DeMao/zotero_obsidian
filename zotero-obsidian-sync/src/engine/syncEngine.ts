@@ -1,3 +1,4 @@
+import { loadJournalRanks } from './journalMetrics';
 import { ensureTagStyles } from '../template/tagStyles';
 /**
  * Full-library sync engine (M1): mirrors the collection tree into the vault
@@ -140,6 +141,7 @@ export class SyncEngine {
       );
     }
 
+    const journalRanks = await loadJournalRanks();
     const batchSize = 10;
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
@@ -154,6 +156,7 @@ export class SyncEngine {
           options.unfiledFolder,
           options.truncateTitle,
           this.state,
+          journalRanks,
         );
         if (result.movedFrom) oldFolders.add(result.movedFrom.slice(0, result.movedFrom.lastIndexOf('/')));
         if (result.action === 'created') report.created++;

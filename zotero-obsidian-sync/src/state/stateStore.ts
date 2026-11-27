@@ -9,6 +9,7 @@
 
 export interface ItemState {
   notePath: string; // vault-relative, '/' separators
+  filenameBase?: string; // Last applied metadata-derived filename, without suffix
   primaryCollection: string | null; // collection key
   collections: string[]; // collection keys
   itemVersion: number;

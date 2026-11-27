@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import { build } from 'esbuild';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+const dir = await mkdtemp(join(tmpdir(), 'zos-journals-'));
+try {
+  await build({entryPoints:['src/engine/journalMetrics.ts'], bundle:true, format:'esm', platform:'browser', outfile:join(dir,'metrics.mjs')});
+  const {loadJournalRanks, journalLabel} = await import(pathToFileURL(join(dir,'metrics.mjs')));
+  globalThis.Zotero = {DataDirectory:{dir:'/data'}, debug:()=>{}};
+  globalThis.PathUtils = {join};
+  let data = JSON.stringify({'Journal of Alloys and Compounds':{rank:{sciif:'5.8',sci:'Q1',sciif5:'5.3'}}});
+  let exists = true;
+  globalThis.IOUtils = {exists:async()=>exists, readUTF8:async()=>data};
+  const item = (title, extra='') => ({getField:f=>f==='publicationTitle'?title:f==='extra'?extra:''});
+  const ranks = await loadJournalRanks();
+  assert.equal(journalLabel(item('Journal of Alloys and Compounds'),ranks), 'Journal of Alloys and Compounds · IF 5.8 · SCI Q1');
+  assert.equal(journalLabel(item('journal of alloys and compounds'),ranks), 'journal of alloys and compounds · IF 5.8 · SCI Q1');
+  assert.equal(journalLabel(item('Other','影响因子: 3.5\nJCR分区: Q2')), 'Other · IF 3.5 · JCR Q2');
+  assert.equal(journalLabel(item('Other','IF: N/A\nSCI: Q9\n5年影响因子: 9')), 'Other');
+  assert.equal(journalLabel(item('Other','SCI：Q1')), 'Other · SCI Q1');
+  assert.equal(journalLabel(item('')), '');
+  data = JSON.stringify({'Journal of Alloys and Compounds':{rank:{sciif:'6.0',sci:'Q2'}}});
+  assert.equal(journalLabel(item('Journal of Alloys and Compounds'),await loadJournalRanks()), 'Journal of Alloys and Compounds · IF 6.0 · SCI Q2');
+  data='{invalid';
+  assert.equal((await loadJournalRanks()).size,0);
+  exists=false;
+  assert.equal((await loadJournalRanks()).size,0);
+  console.log('✅ journal cache, refresh, Extra fields, missing/invalid metrics and SCI/JCR labels passed');
+} finally {await rm(dir,{recursive:true,force:true});}
