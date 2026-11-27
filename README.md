@@ -29,7 +29,7 @@
 
 ## 安装
 
-下载 [v1.2.0 安装包](zotero-obsidian-sync/zotero-obsidian-sync-v1.2.0.xpi)。在 GitHub 文件页面点击下载原始文件，保留 `.xpi` 扩展名，无需解压。
+下载 [v1.2.0 安装包](https://github.com/XueDing2DeMao/zotero_obsidian/releases/download/v1.2.0/zotero-obsidian-sync-v1.2.0.xpi)，或进入 [Release 页面](https://github.com/XueDing2DeMao/zotero_obsidian/releases/tag/v1.2.0) 的 Assets 下载。保留 `.xpi` 扩展名，无需解压。
 
 1. 打开 Zotero → **工具 → 插件**。
 2. 点击齿轮 → **从文件安装插件**，选择下载的 XPI。
