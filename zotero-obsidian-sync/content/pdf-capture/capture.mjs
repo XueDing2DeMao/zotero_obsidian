@@ -1,8 +1,7 @@
-import { getDocument, GlobalWorkerOptions } from './pdf.mjs';
-
 // All PDF.js objects, DOM objects and render options live in this same window.
 // Only JSON strings cross the boundary to the plugin. No reader/private APIs.
-GlobalWorkerOptions.workerSrc = new URL('./pdf.worker.mjs', import.meta.url).href;
+const token = location.hash.slice(1);
+const reply = value => parent.postMessage(JSON.stringify({ ...value, token }), '*');
 let loading, renderTask, busy = false;
 addEventListener('unload', () => {
   renderTask?.cancel();
@@ -10,13 +9,17 @@ addEventListener('unload', () => {
 });
 
 addEventListener('message', async event => {
-  if (event.source !== parent || typeof event.data !== 'string' || busy) return;
+  if ((event.source !== null && event.source !== parent) || typeof event.data !== 'string' || busy) return;
   let request;
   try { request = JSON.parse(event.data); } catch { return; }
-  if (request.type !== 'capture') return;
+  if (request.type !== 'capture' || !token || request.token !== token) return;
   busy = true;
   const images = [];
+  let phase = 'module';
   try {
+    const { getDocument, GlobalWorkerOptions } = await import('./pdf.mjs');
+    GlobalWorkerOptions.workerSrc = new URL('./pdf.worker.mjs', import.meta.url).href;
+    phase = 'render';
     const binary = atob(request.pdf);
     const data = Uint8Array.from(binary, ch => ch.charCodeAt(0));
     loading = getDocument({ data, isEvalSupported: false, useSystemFonts: false,
@@ -53,11 +56,12 @@ addEventListener('message', async event => {
     // Finish worker cleanup before the host removes this frame on receiving the result.
     await loading.destroy();
     loading = undefined;
-    parent.postMessage(JSON.stringify({ type: 'capture-result', images }), '*');
+    reply({ type: 'capture-result', images });
   } catch (error) {
-    parent.postMessage(JSON.stringify({ type: 'capture-error', code: error?.name === 'PasswordException' ? 'password' : 'render' }), '*');
+    reply({ type: 'capture-error', code: error?.name === 'PasswordException' ? 'password' : phase });
   } finally {
     await loading?.destroy();
     loading = undefined;
   }
 });
+reply({ type: 'capture-ready' });

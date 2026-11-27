@@ -12,6 +12,16 @@ export class ReaderRecognitionAction {
   private active = new Map<string, Promise<void>>();
   private stopped = false;
   private buttons = new Set<HTMLButtonElement>();
+  private statuses = new Map<string, { text: string; title: string }>();
+  private setStatus(id: string, text: string, title: string): void {
+    this.statuses.set(id, { text, title });
+    for (const button of this.buttons) {
+      if (button.dataset.recognitionID !== id) continue;
+      button.textContent = text;
+      button.title = title;
+      button.setAttribute('aria-label', title);
+    }
+  }
   constructor(private onSaved: (parent: any) => Promise<string>,
     private capture = captureAnnotationImages) {}
   private handler = (event: any) => {
@@ -37,6 +47,8 @@ export class ReaderRecognitionAction {
     });
     for (const old of this.buttons) if (!old.isConnected) this.buttons.delete(old);
     this.buttons.add(button);
+    const status = this.statuses.get(button.dataset.recognitionID!);
+    if (status) this.setStatus(button.dataset.recognitionID!, status.text, status.title);
     event.append(button);
   };
   start(pluginID: string): void {
@@ -49,13 +61,17 @@ export class ReaderRecognitionAction {
     for (const button of this.buttons) button.remove();
     this.buttons.clear();
     await Promise.allSettled(this.active.values());
+    this.statuses.clear();
   }
   run(attachmentID: number, annotationKey: string): Promise<void> {
     const id = `${attachmentID}-${annotationKey}`;
     if (this.stopped) return Promise.resolve();
     if (this.active.has(id)) return this.active.get(id)!;
     for (const button of this.buttons) if (button.dataset.recognitionID === id) button.disabled = true;
-    const work = this.recognize(attachmentID, annotationKey).finally(() => {
+    this.setStatus(id, '…', '正在准备识别当前标注');
+    const work = this.recognize(attachmentID, annotationKey).catch(() => {
+      this.setStatus(id, '!', '识别未完成，请重试；原评论保留');
+    }).finally(() => {
       this.active.delete(id);
       for (const button of this.buttons) if (button.dataset.recognitionID === id) button.disabled = false;
     });
@@ -63,10 +79,12 @@ export class ReaderRecognitionAction {
     return work;
   }
   private async recognize(attachmentID: number, annotationKey: string): Promise<void> {
-    const pw = new Zotero.ProgressWindow({ closeOnClick: false });
+    const id = `${attachmentID}-${annotationKey}`;
+    let pw: InstanceType<typeof Zotero.ProgressWindow> | undefined;
     let stage = '配置检查';
     let saved = false;
     try {
+      pw = new Zotero.ProgressWindow({ closeOnClick: false });
       const settings = getVisionSettings();
       if (!settings.enabled) throw new Error('请先在 Obsidian 同步设置中勾选“允许手动调用视觉模型”');
       validateVisionSettings(settings);
@@ -80,12 +98,14 @@ export class ReaderRecognitionAction {
       const position = annotation.annotationPosition;
       const originalText = annotation.annotationText;
       stage = 'PDF 截图';
+      this.setStatus(id, '…', '正在读取当前高亮区域');
       pw.changeHeadline('正在读取当前高亮区域…');
       pw.show();
       const images = await this.capture(attachment, position);
       if (this.stopped) return;
       pw.changeHeadline('正在识别公式与上下标…');
       stage = '模型识别';
+      this.setStatus(id, '…', '正在识别公式与上下标，请稍候');
       const markdown = await recognizeImages(images, String(originalText || ''), settings);
       if (this.stopped) return;
       if (annotation.deleted || !annotation.isEditable?.()
@@ -103,6 +123,7 @@ export class ReaderRecognitionAction {
         throw new Error('识别期间高亮已变更，请重新选择后识别');
       }
       stage = '评论写入';
+      this.setStatus(id, '…', '正在保存识别结果到评论');
       const before = String(annotation.annotationComment || '');
       const next = appendRecognition(before, markdown);
       if (next !== before) {
@@ -113,17 +134,21 @@ export class ReaderRecognitionAction {
       saved = true;
       const parent = (await Zotero.Items.getAsync([(attachment as any).parentItemID]))[0];
       stage = 'Obsidian 同步';
+      this.setStatus(id, '…', '评论已保存，正在同步到 Obsidian');
       const message = await this.onSaved(parent);
       pw.changeHeadline('识别结果已写入当前高亮评论');
       pw.addDescription(message);
+      this.setStatus(id, '✓', `识别结果已写入当前评论。${message} 点击可重新识别。`);
     } catch (error: any) {
-      pw.show();
-      pw.changeHeadline(saved ? '评论已保存，Obsidian 尚未同步' : '当前高亮识别失败，原评论未修改');
-      const detail = stage === '配置检查' || /^(请选择|截图|识别期间|PDF 文件|PDF 已加密|PDF 区域|PDF 处理|PDF 截图)/.test(error?.message || '')
+      const detail = stage === '配置检查' || /^(请选择|截图|识别期间|PDF 文件|PDF 已加密|PDF 区域|PDF 处理|PDF 截图|PDF 识别组件)/.test(error?.message || '')
         ? String(error?.message || '配置不可用') : recognitionFailure(stage, error);
-      pw.addDescription(detail);
+      const headline = saved ? '评论已保存，Obsidian 尚未同步' : '当前高亮识别失败，原评论未修改';
+      this.setStatus(id, '!', `${headline}：${detail}。点击可重试。`);
+      pw?.show();
+      pw?.changeHeadline(headline);
+      pw?.addDescription(detail);
     } finally {
-      pw.startCloseTimer(12000);
+      pw?.startCloseTimer(12000);
     }
   }
 }
