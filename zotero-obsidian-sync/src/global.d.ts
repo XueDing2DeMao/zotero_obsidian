@@ -1,5 +1,7 @@
 /**
- * Minimal ambient typings for the Zotero 7 plugin runtime.
+ * Minimal ambient typings for the Zotero 10 plugin runtime
+ * (bootstrap/Notifier/PreferencePanes/IOUtils surface verified against the
+ * zotero/zotero 10.0 branch).
  * Only the surface actually used by this plugin is declared.
  */
 
