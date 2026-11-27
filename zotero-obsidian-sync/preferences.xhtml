@@ -93,7 +93,7 @@
 </html:div></html:details>
 <html:details class="zos-section"><html:summary>公式与上下标识别</html:summary><html:div class="zos-content">
 <html:label class="zos-check"><html:input id="zos-vision-enabled" type="checkbox" />允许手动调用视觉模型</html:label>
-<html:p class="zos-muted">在 PDF 阅读器左侧找到需要识别的高亮，点击其标题旁的“𝑥₂”按钮。自动读取该标注区域并调用模型，将公式与上下标结果追加到对应评论，再同步到 Obsidian。仅手动点击时识别，无需保存或选择截图。</html:p>
+<html:p class="zos-muted">在 PDF 阅读器左侧找到需要识别的高亮，点击其标题旁的“𝑥₂”按钮。自动读取该标注区域并调用模型，将识别结果直接替换该条标注正文（高亮摘录），不添加识别标题或结束标记，再同步到 Obsidian。仅手动点击时识别，无需保存或选择截图。</html:p>
 <html:div class="zos-field"><html:label for="zos-vision-endpoint">API 地址</html:label><html:input id="zos-vision-endpoint" type="text" placeholder="https://api.openai.com/v1/responses" /></html:div>
 <html:p class="zos-muted">智谱示例：https://open.bigmodel.cn/api/paas/v4/chat/completions；需选择支持图片输入的模型，例如 glm-4.6v。</html:p>
 <html:div class="zos-field"><html:label for="zos-vision-model">模型</html:label><html:input id="zos-vision-model" type="text" placeholder="支持图像输入的模型名称" /></html:div>
@@ -101,7 +101,7 @@
 <html:div class="zos-row zos-content"><html:span class="zos-muted">测试当前填写的配置，无需先保存；发送一张内置示例图，会产生少量 API 用量。</html:span><html:button id="zos-vision-test" type="button">测试连接</html:button></html:div>
 <html:p id="zos-vision-status" class="zos-muted" role="status" aria-live="polite">尚未测试</html:p>
 <html:p class="zos-muted">支持 Responses 和 Chat Completions API，截图与选中文字发送至上述服务，按服务规则计费。密钥保存在本机 Zotero 设置中（未加密），不写入笔记或缓存。</html:p>
-<html:p class="zos-muted">每次手动识别会调用 API；自动同步及“立即同步”只同步已有评论。识别失败不改动评论；成功前备份原评论。Zotero 评论中保留 LaTeX 源码，在 Obsidian 中渲染。</html:p>
+<html:p class="zos-muted">每次手动识别会调用 API；自动同步及“立即同步”只同步已有标注和评论。识别失败不改动正文；写入前备份原正文及评论。Zotero 标注正文中保留 LaTeX 源码，在 Obsidian 中渲染。</html:p>
 </html:div></html:details>
 <html:details class="zos-section"><html:summary>高级设置</html:summary><html:div class="zos-content">
 <html:div class="zos-field"><html:label for="zos-config-folder">配置目录</html:label><html:div class="zos-actions"><html:input id="zos-config-folder" type="text" placeholder=".obsidian" /><html:button id="zos-config-choose">选择目录</html:button></html:div></html:div>

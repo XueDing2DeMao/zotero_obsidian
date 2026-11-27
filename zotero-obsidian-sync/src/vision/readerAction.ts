@@ -3,11 +3,6 @@ import { captureAnnotationImages } from './captureAnnotation';
 import { getVisionSettings, validateVisionSettings } from './settings';
 import { ensureDir } from '../vault/fs';
 
-export function appendRecognition(comment: string, markdown: string): string {
-  const block = `【公式与上下标识别】\n${markdown.trim()}\n【识别结束】`;
-  return comment.includes(block) ? comment : [comment, block].filter(Boolean).join('\n\n');
-}
-
 export class ReaderRecognitionAction {
   private active = new Map<string, Promise<void>>();
   private stopped = false;
@@ -27,7 +22,7 @@ export class ReaderRecognitionAction {
   private handler = (event: any) => {
     const data = event.params?.annotation;
     if (this.stopped || !data?.id || event.reader?.type !== 'pdf'
-      || !['highlight', 'underline', 'image'].includes(data.type)) return;
+      || !['highlight', 'underline'].includes(data.type)) return;
     // Like Translate for Zotero: use the sidebar annotation ID, not global selection.
     const attachmentID = Number(event.reader.itemID);
     const annotationKey = String(data.id);
@@ -35,7 +30,7 @@ export class ReaderRecognitionAction {
     button.type = 'button';
     button.className = 'icon zos-recognize-annotation';
     button.textContent = '𝑥₂';
-    button.title = '识别公式与上下标 → 写入评论并同步';
+    button.title = '识别公式与上下标 → 写入标注正文并同步';
     button.setAttribute('aria-label', button.title);
     button.style.cssText = 'font-size:14px;min-width:24px;cursor:pointer;';
     button.disabled = this.active.has(`${attachmentID}-${annotationKey}`);
@@ -70,7 +65,7 @@ export class ReaderRecognitionAction {
     for (const button of this.buttons) if (button.dataset.recognitionID === id) button.disabled = true;
     this.setStatus(id, '…', '正在准备识别当前标注');
     const work = this.recognize(attachmentID, annotationKey).catch(() => {
-      this.setStatus(id, '!', '识别未完成，请重试；原评论保留');
+      this.setStatus(id, '!', '识别未完成，请重试；原正文保留');
     }).finally(() => {
       this.active.delete(id);
       for (const button of this.buttons) if (button.dataset.recognitionID === id) button.disabled = false;
@@ -91,9 +86,9 @@ export class ReaderRecognitionAction {
       const [attachment] = await Zotero.Items.getAsync([attachmentID]);
       const annotation: any = await Zotero.Items.getByLibraryAndKeyAsync(attachment.libraryID, annotationKey);
       if (!annotation || annotation.deleted || annotation.parentItemID !== attachmentID
-        || !['highlight', 'underline', 'image'].includes(annotation.annotationType)
+        || !['highlight', 'underline'].includes(annotation.annotationType)
         || annotation.annotationIsExternal || !annotation.isEditable?.()) {
-        throw new Error('请选择一条可编辑的 PDF 高亮、下划线或区域标注');
+        throw new Error('请选择一条可编辑的 PDF 高亮或下划线标注');
       }
       const position = annotation.annotationPosition;
       const originalText = annotation.annotationText;
@@ -112,7 +107,7 @@ export class ReaderRecognitionAction {
         || annotation.annotationPosition !== position || annotation.annotationText !== originalText) {
         throw new Error('识别期间高亮已变更，请重新选择后识别');
       }
-      stage = '评论备份';
+      stage = '标注备份';
       const dir = PathUtils.join(Zotero.DataDirectory.dir, 'zotero-obsidian-sync', 'annotation-comment-backups');
       await ensureDir(dir);
       const backup = PathUtils.join(dir, `${attachment.libraryID}-${annotationKey}-${Date.now()}-${Math.random().toString(36).slice(2)}.json`);
@@ -122,27 +117,27 @@ export class ReaderRecognitionAction {
       if (!annotation.isEditable?.() || annotation.annotationPosition !== position || annotation.annotationText !== originalText) {
         throw new Error('识别期间高亮已变更，请重新选择后识别');
       }
-      stage = '评论写入';
-      this.setStatus(id, '…', '正在保存识别结果到评论');
-      const before = String(annotation.annotationComment || '');
-      const next = appendRecognition(before, markdown);
+      stage = '正文写入';
+      this.setStatus(id, '…', '正在保存识别结果到标注正文');
+      const before = originalText;
+      const next = markdown.trim();
       if (next !== before) {
-        annotation.annotationComment = next;
+        annotation.annotationText = next;
         try { await annotation.saveTx(); }
-        catch (error) { annotation.annotationComment = before; throw error; }
+        catch (error) { annotation.annotationText = before; throw error; }
       }
       saved = true;
       const parent = (await Zotero.Items.getAsync([(attachment as any).parentItemID]))[0];
       stage = 'Obsidian 同步';
-      this.setStatus(id, '…', '评论已保存，正在同步到 Obsidian');
+      this.setStatus(id, '…', '正文已保存，正在同步到 Obsidian');
       const message = await this.onSaved(parent);
-      pw.changeHeadline('识别结果已写入当前高亮评论');
+      pw.changeHeadline('识别结果已写入当前高亮正文');
       pw.addDescription(message);
-      this.setStatus(id, '✓', `识别结果已写入当前评论。${message} 点击可重新识别。`);
+      this.setStatus(id, '✓', `识别结果已写入当前正文。${message} 点击可重新识别。`);
     } catch (error: any) {
       const detail = stage === '配置检查' || /^(请选择|截图|识别期间|PDF 文件|PDF 已加密|PDF 区域|PDF 处理|PDF 截图|PDF 识别组件)/.test(error?.message || '')
         ? String(error?.message || '配置不可用') : recognitionFailure(stage, error);
-      const headline = saved ? '评论已保存，Obsidian 尚未同步' : '当前高亮识别失败，原评论未修改';
+      const headline = saved ? '正文已保存，Obsidian 尚未同步' : '当前高亮识别失败，原正文未修改';
       this.setStatus(id, '!', `${headline}：${detail}。点击可重试。`);
       pw?.show();
       pw?.changeHeadline(headline);
