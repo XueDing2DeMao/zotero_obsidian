@@ -353,9 +353,13 @@ Zotero.Items.getAsync = async ids => [...await originalGet(ids), ...(ids.include
 const noteFile = join(scopedVault, 'Zotero/Obsidian 测试/Transformer/2024_Vaswani_Attention Is All You Need.md');
 writeFileSync(noteFile, readFileSync(noteFile, 'utf8').replace('## 我的笔记', '## 我的笔记\nKeep my personal text'));
 const pause = () => new Promise(resolve => setTimeout(resolve, 1800));
+const beforeAutoUI = progressWindows.length;
 notifier.notify('add', 'item', [500]);
 notifier.notify('modify', 'item', [501]);
 await pause();
+assert.equal(progressWindows.length, beforeAutoUI, 'background updates do not open progress or success windows');
+await addon.autoSync();
+assert.equal(progressWindows.length, beforeAutoUI, 'unchanged background sync is silent');
 let annotated = readFileSync(noteFile, 'utf8');
 assert.ok(annotated.includes('First highlight'));
 assert.ok(annotated.includes('> My comment'));
@@ -456,6 +460,9 @@ assert.equal(partial.errors.length, 1);
 assert.equal(failedProgress.at(-1).processed, partial.total);
 assert.equal(failedProgress.at(-1).phase, 'done');
 assert.ok(progressWindows.some(w => w.headlines.includes('Obsidian 同步完成（有失败项）') && w.descriptions.some(d => d.includes('Simulated annotation read failure'))));
+const beforeAutoFailure = progressWindows.length;
+await addon.autoSync();
+assert.ok(progressWindows.slice(beforeAutoFailure).some(w => w.headlines.includes('Obsidian 同步完成（有失败项）')), 'background failures remain visible');
 items[0].getAttachments = oldAttachments;
 // Deleting a synced top-level item prompts once and moves its complete note.
 let deletionPrompts = 0;

@@ -56,7 +56,7 @@ try {
   menu.click({preventDefault(){},stopPropagation(){}});
   await action.run(11,'ANNO0001');
   assert.equal(menu.disabled,false);
-  assert.equal(saves,1); assert.equal(syncs,1);
+  assert.equal(saves,1); assert.equal(syncs,1);assert.equal(menu.textContent,'✓');
   assert.ok(annotation.annotationComment.startsWith('我的原评论\n\n'));
   assert.equal(annotation.annotationText,'M6C','original highlight unchanged');
   const backupFiles = await fs.readdir(join(dir,'zotero-obsidian-sync/annotation-comment-backups'));
@@ -66,7 +66,7 @@ try {
   const before = annotation.annotationComment;
   await action.run(11,'ANNO0001');assert.equal(annotation.annotationComment,before,'identical recognition is not appended twice');
   fail=true; await action.run(11,'ANNO0001');assert.equal(annotation.annotationComment,before);assert.equal(syncs,2);
-  assert.ok(!notices.join('').includes('secret'));
+  assert.ok(!notices.join('').includes('secret'));assert.equal(menu.textContent,'!');assert.ok(!menu.title.includes('secret'));
   fail=false;hold=true;
   const task=action.run(11,'ANNO0001');
   await new Promise(r=>setImmediate(r));

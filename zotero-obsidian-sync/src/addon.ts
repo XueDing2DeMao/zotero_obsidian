@@ -161,7 +161,10 @@ export class ObsidianSyncAddon {
       if (this.stopped) return;
       const keys = getSelectedCollectionKeys();
       if (!keys.length) return;
-      await this.syncAll(getPrefs(), true, keys);
+      // Background notifications must not open progress/completion windows.
+      // Keep failures visible; explicit user sync still requests UI above.
+      const report = await this.syncAll(getPrefs(), false, keys);
+      if (report.errors.length) this.showReport(report);
     } catch (e) {
       this.reportError(e);
     }

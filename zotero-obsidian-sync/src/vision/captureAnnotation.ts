@@ -18,9 +18,13 @@ async function capture(attachment: any, position: string): Promise<string[]> {
   const bytes = await IOUtils.read(path, { maxBytes: limit + 1 });
   if (bytes.length > limit) throw new Error('PDF 文件超过 64 MB');
   const win = Zotero.getMainWindow();
+  // Chrome callers deliberately have MessageEvent.source === null in Gecko.
+  // Authenticate the owned frame using a fresh, unguessable per-job token.
+  const token: string = win.crypto.randomUUID();
+  const frameURL = `chrome://obsidian-sync/content/pdf-capture/index.html#${token}`;
   let binary = '';
   for (let i = 0; i < bytes.length; i += 32768) binary += String.fromCharCode(...bytes.subarray(i, i + 32768));
-  const payload = JSON.stringify({ type: 'capture', pdf: win.btoa(binary), regions });
+  const payload = JSON.stringify({ type: 'capture', token, pdf: win.btoa(binary), regions });
   binary = '';
   const frame = win.document.createElementNS('http://www.w3.org/1999/xhtml', 'iframe');
   frame.setAttribute('aria-hidden', 'true');
@@ -29,13 +33,24 @@ async function capture(attachment: any, position: string): Promise<string[]> {
   let listener: (event: any) => void;
   try {
     return await new Promise<string[]>((resolve, reject) => {
-      timer = setTimeout(() => reject(new Error('PDF 处理超时')), 60000);
+      let sent = false;
+      timer = setTimeout(() => reject(new Error('PDF 识别组件加载超时')), 15000);
       listener = event => {
-        if (event.source !== frame.contentWindow || typeof event.data !== 'string') return;
+        if ((event.source !== null && event.source !== frame.contentWindow) || typeof event.data !== 'string') return;
         let reply: any;
         try { reply = JSON.parse(event.data); } catch { return; }
+        if (reply.token !== token || frame.contentDocument?.documentURI !== frameURL) return;
+        if (reply.type === 'capture-ready' && !sent) {
+          sent = true;
+          clearTimeout(timer);
+          timer = setTimeout(() => reject(new Error('PDF 区域处理超时')), 60000);
+          frame.contentWindow.postMessage(payload, '*');
+          return;
+        }
+        if (!sent) return;
         if (reply.type === 'capture-error') {
-          reject(new Error(reply.code === 'password' ? 'PDF 已加密，请先解除密码' : 'PDF 区域渲染失败'));
+          reject(new Error(reply.code === 'password' ? 'PDF 已加密，请先解除密码'
+            : reply.code === 'module' ? 'PDF 识别组件初始化失败，请重新安装插件并重启 Zotero' : 'PDF 区域渲染失败'));
         } else if (reply.type === 'capture-result') {
           if (!Array.isArray(reply.images) || reply.images.length !== regions.length
             || reply.images.some((image: unknown) => typeof image !== 'string' || !image.startsWith('data:image/png;base64,') || image.length > 20 * 1024 * 1024)) {
@@ -44,11 +59,7 @@ async function capture(attachment: any, position: string): Promise<string[]> {
         }
       };
       win.addEventListener('message', listener);
-      frame.addEventListener('load', () => {
-        if (frame.contentDocument?.documentURI !== 'chrome://obsidian-sync/content/pdf-capture/index.html') return;
-        frame.contentWindow.postMessage(payload, '*');
-      });
-      frame.setAttribute('src', 'chrome://obsidian-sync/content/pdf-capture/index.html');
+      frame.setAttribute('src', frameURL);
       win.document.documentElement.appendChild(frame);
     });
   } finally {
