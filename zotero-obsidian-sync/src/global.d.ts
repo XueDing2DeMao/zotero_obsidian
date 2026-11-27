@@ -1,7 +1,8 @@
 /**
- * Minimal ambient typings for the Zotero 10 plugin runtime
- * (bootstrap/Notifier/PreferencePanes/IOUtils surface verified against the
- * zotero/zotero 10.0 branch).
+ * Minimal ambient typings for the Zotero plugin runtime.
+ * Surface verified against zotero/zotero branches 7.0 / 9.0 / 10.0 / main(11):
+ * bootstrap scope, prefs.js auto-load, PreferencePanes, Notifier,
+ * Search, ProgressWindow, HTTP, IOUtils/PathUtils.
  * Only the surface actually used by this plugin is declared.
  */
 
