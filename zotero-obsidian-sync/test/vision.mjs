@@ -51,6 +51,38 @@ try {
   await assert.rejects(recognizeImages([], '', settings), /空内容/);
   modelText = '$x_i^2$\n\n$$\nx_i^2 = \\frac{a_i}{b_i}\n$$';
 
+  // Provider compatibility: request and response must use matching protocols.
+  const originalFetch = win.fetch;
+  const chatSettings = { ...settings, endpoint: 'https://open.bigmodel.cn/api/paas/v4/', model: 'glm-4.6v' };
+  let chatResult = { choices: [{ message: { content: '$x^2$' }, finish_reason: 'stop' }] };
+  let chatCalls = 0;
+  win.fetch = async (url, options) => {
+    chatCalls++;
+    assert.equal(url, 'https://open.bigmodel.cn/api/paas/v4/chat/completions');
+    const payload = JSON.parse(options.body);
+    assert.equal(payload.stream, false);
+    assert.equal(payload.messages[1].content[1].image_url.url, 'data:image/png;base64,eA==');
+    assert.equal(payload.input, undefined);
+    assert.equal(payload.store, undefined);
+    return { ok: true, json: async () => chatResult };
+  };
+  assert.equal(await recognizeImages(['data:image/png;base64,eA=='], '', chatSettings), '$x^2$');
+  chatResult = { choices: [{ message: { content: [{ type: 'text', text: '$H_2O$' }] }, finish_reason: 'stop' }] };
+  assert.equal(await recognizeImages(['data:image/png;base64,eA=='], '', chatSettings), '$H_2O$');
+  chatResult = { choices: [{ message: { content: 'truncated' }, finish_reason: 'length' }] };
+  await assert.rejects(recognizeImages(['data:image/png;base64,eA=='], '', chatSettings), /未完整/);
+  chatResult = { error: { code: '1211', message: 'must not echo test-key-never-saved' } };
+  await assert.rejects(recognizeImages(['data:image/png;base64,eA=='], '', chatSettings), e => /1211/.test(e.message) && !e.message.includes('test-key-never-saved'));
+  chatResult = {};
+  await assert.rejects(recognizeImages(['data:image/png;base64,eA=='], '', chatSettings), /不是 Chat Completions/);
+  const callsBeforeBadAddress = chatCalls;
+  await assert.rejects(recognizeImages([], '', { ...chatSettings, endpoint: 'https://open.bigmodel.cn/api/v1' }), /api\/paas\/v4/);
+  assert.equal(chatCalls, callsBeforeBadAddress);
+  win.fetch = async () => ({ ok: true, json: async () => { throw new SyntaxError('HTML'); } });
+  await assert.rejects(recognizeImages([], '', settings), /未返回 JSON/);
+  win.fetch = async () => ({ ok: true, json: async () => ({ choices: [] }) });
+  await assert.rejects(recognizeImages([], '', settings), /不是 Responses/);
+  win.fetch = originalFetch;
   // Verify the production crop transform before substituting the reader for sync tests.
   const realReader = new PDFRegionReader();
   let renderArgs, canvas;
