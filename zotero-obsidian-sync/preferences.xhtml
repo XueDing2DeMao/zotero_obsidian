@@ -1,0 +1,42 @@
+<vbox
+  id="zotero-obsidian-sync-prefs"
+  onload="Zotero.ObsidianSync.prefs.onPaneLoad(window)"
+>
+  <html:h2>Zotero → Obsidian 同步</html:h2>
+
+  <groupbox>
+    <label><html:h3>Obsidian Vault</html:h3></label>
+    <hbox align="center">
+      <html:label>自动发现：</html:label>
+      <html:select id="zos-vault-select" style="min-width: 260px"></html:select>
+      <html:button id="zos-vault-refresh">刷新</html:button>
+    </hbox>
+    <hbox align="center">
+      <html:label>或手动路径：</html:label>
+      <html:input
+        type="text"
+        id="zos-vault-path"
+        placeholder="/path/to/your/vault"
+        style="min-width: 340px"
+      />
+    </hbox>
+    <hbox align="center">
+      <html:label>同步根目录：</html:label>
+      <html:input type="text" id="zos-root-folder" style="width: 160px" />
+      <html:label>未分类目录：</html:label>
+      <html:input type="text" id="zos-unfiled-folder" style="width: 160px" />
+    </hbox>
+    <hbox>
+      <html:button id="zos-test">测试写入权限</html:button>
+      <html:button id="zos-sync-now">立即全量同步</html:button>
+    </hbox>
+    <html:p
+      id="zos-status"
+      style="color: gray; margin: 4px 0 0 0"
+    ></html:p>
+  </groupbox>
+
+  <html:p style="color: gray">
+    笔记以文献题目命名，写入第一/最后作者与 DOI，目录层级镜像 Zotero 分类。
+  </html:p>
+</vbox>
