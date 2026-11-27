@@ -5,8 +5,14 @@
  */
 
 async function install() {}
+var chromeHandle;
 
 async function startup({ id, version, rootURI }, reason) {
+  chromeHandle = Components.classes['@mozilla.org/addons/addon-manager-startup;1']
+    .getService(Components.interfaces.amIAddonManagerStartup)
+    .registerChrome(Services.io.newURI(rootURI + 'manifest.json'), [
+      ['content', 'obsidian-sync', rootURI + 'content/'],
+    ]);
   await Zotero.PreferencePanes.register({
     pluginID: 'obsidian-sync@zotero-obsidian',
     src: rootURI + 'preferences.xhtml',
@@ -32,6 +38,8 @@ async function shutdown({ id, version, resourceURI, rootURI }, reason) {
     return;
   }
   await Zotero.ObsidianSync?.destroy(reason);
+  chromeHandle?.destruct();
+  chromeHandle = undefined;
   Zotero.ObsidianSync = undefined;
 }
 
