@@ -1,6 +1,7 @@
 /**
  * Zotero Obsidian Sync — bootstrap.
- * Targets Zotero 10 (bootstrap pattern unchanged since Zotero 7).
+ * Targets Zotero 7–11 (bootstrap pattern unchanged; verified against the
+ * 7/9/10 branches and main (=11.0) source).
  */
 
 async function install() {}

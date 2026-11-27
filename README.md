@@ -1,6 +1,6 @@
 # zotero_obsidian
 
-仅通过一个 **Zotero 插件**实现 Obsidian 文献笔记实时同步（目标平台：**Zotero 10**）。
+仅通过一个 **Zotero 插件**实现 Obsidian 文献笔记实时同步（兼容 **Zotero 7–11**，含本机 11.0 beta）。
 
 ## 文档
 
@@ -34,7 +34,7 @@ npm run xpi     # 产出 zotero-obsidian-sync.xpi
 ### 手动安装测试
 
 1. `npm run xpi`
-2. Zotero 10 → 工具 → 插件 → 齿轮 → Install Plugin From File → 选择 `zotero-obsidian-sync.xpi`
+2. Zotero → 工具 → 插件 → 齿轮 → Install Plugin From File → 选择 `zotero-obsidian-sync.xpi`
 3. Zotero 设置 → 左侧找到「Obsidian 同步」→ 选择/输入 Vault 路径 →「测试写入权限」→「立即全量同步」
 4. 或：工具菜单 →「同步全部文献到 Obsidian」
 
