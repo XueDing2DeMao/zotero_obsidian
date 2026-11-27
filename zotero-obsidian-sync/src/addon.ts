@@ -1,4 +1,4 @@
-import { getVisionSettings, validateVisionSettings } from './vision/settings';
+import { ReaderRecognitionAction } from './vision/readerAction';
 import { syncRestoredNotes } from './engine/restorations';
 import { syncDeletedNotes } from './engine/deletions';
 import { getSelectedCollectionKeys } from './syncScope';
@@ -34,6 +34,16 @@ export class ObsidianSyncAddon {
   private readonly engine = new SyncEngine(this.state);
   private ctx: AddonContext | null = null;
   private syncRunning = false;
+  private readonly readerRecognition = new ReaderRecognitionAction(async parent => {
+    if (this.stopped) return '评论已保存；插件已停止，请稍后同步。';
+    if (!parent?.isRegularItem?.()) return '评论已保存；该 PDF 没有关联文献，无法同步。';
+    if (this.syncRunning) return '评论已保存；当前同步正在运行，请完成后点击“立即同步”。';
+    const keys = getSelectedCollectionKeys();
+    if (!keys.length || !getPrefs().vaultPath) return '评论已保存；请先配置 Obsidian 笔记库和同步分类，再点击“立即同步”。';
+    const report = await this.syncAll(getPrefs(), false, keys, undefined, parent.key);
+    if (report.errors.length) return '评论已保存；Obsidian 同步失败，请在设置中重试“立即同步”。';
+    return report.total ? '对应文献已同步到 Obsidian。' : '评论已保存；这篇文献不在所选同步分类中，请调整同步范围。';
+  });
 
   async init(ctx: AddonContext): Promise<void> {
     this.stopped = false;
@@ -43,10 +53,11 @@ export class ObsidianSyncAddon {
     );
     (this as any).prefsPane = new PrefsPane({
       onCategoriesChanged: () => this.events.schedule(),
-      onSyncNow: (prefs, onProgress, manualVision) => this.syncAll(prefs, true, getSelectedCollectionKeys(), onProgress, manualVision),
+      onSyncNow: (prefs, onProgress) => this.syncAll(prefs, true, getSelectedCollectionKeys(), onProgress),
     });
     await this.state.load();
     this.events.start();
+    this.readerRecognition.start(ctx.id);
     // Upgrade existing synced notes through the normal scoped, serialized pipeline.
     if (autoSyncEnabled() && this.state.libraryIDs.some(id =>
       Object.values(this.state.library(id).items).some(note => note.status === 'active' && note.templateVersion !== 2))) {
@@ -68,12 +79,7 @@ export class ObsidianSyncAddon {
     return this.syncAll(getPrefs(), true, getSelectedCollectionKeys());
   }
 
-  async syncAll(prefs: PluginPrefs, ui: boolean, collectionKeys?: string[], onProgress?: (progress: SyncProgress) => void, manualVision = false): Promise<SyncReport> {
-    if (manualVision) {
-      const vision = getVisionSettings();
-      if (!vision.enabled) throw new Error('请先勾选“允许手动调用视觉模型”并保存设置');
-      validateVisionSettings(vision);
-    }
+  async syncAll(prefs: PluginPrefs, ui: boolean, collectionKeys?: string[], onProgress?: (progress: SyncProgress) => void, onlyItemKey?: string): Promise<SyncReport> {
     if (this.syncRunning) {
       throw new Error('已有同步任务正在进行，请稍候。');
     }
@@ -84,7 +90,7 @@ export class ObsidianSyncAddon {
       progressWindow?.changeHeadline('正在准备 Obsidian 同步…');
       progressWindow?.show();
       this.activeSync = this.engine.syncAll({
-        manualVision,
+        onlyItemKey,
         collectionKeys,
         onProgress: progress => {
           onProgress?.(progress);
@@ -186,6 +192,7 @@ export class ObsidianSyncAddon {
   async destroy(reason: any): Promise<void> {
     this.stopped = true;
     this.events.stop();
+    await this.readerRecognition.stop();
     await this.activeDeletion?.catch(() => {});
     await this.activeRestore?.catch(() => {});
     await this.activeSync?.catch(() => {});

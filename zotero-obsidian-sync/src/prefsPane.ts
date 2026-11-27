@@ -18,7 +18,7 @@ import { SyncReport, SyncProgress } from './engine/syncEngine';
 
 export interface PrefsPaneDelegate {
   onCategoriesChanged(): void;
-  onSyncNow(prefs: PluginPrefs, onProgress?: (progress: SyncProgress) => void, manualVision?: boolean): Promise<SyncReport>;
+  onSyncNow(prefs: PluginPrefs, onProgress?: (progress: SyncProgress) => void): Promise<SyncReport>;
 }
 
 export class PrefsPane {
@@ -294,7 +294,7 @@ export class PrefsPane {
     renderScope(getSelectedCollectionKeys());
     $('zos-refresh-collections').addEventListener('click', () => renderScope(selectedKeys()));
     let syncing = false;
-    const sync = async (manualVision = false) => {
+    const sync = async () => {
       if (syncing) return;
       const button = $('zos-sync-now');
       const progressBar = $('zos-progress');
@@ -305,7 +305,6 @@ export class PrefsPane {
       try { saveSettings(); } catch (e: any) { setStatus(`保存失败：${e?.message ?? e}`); return; }
       syncing = true;
       button.setAttribute('disabled', 'true');
-      $('zos-vision-run').setAttribute('disabled', 'true');
       progressBar.hidden = false;
       progressBar.removeAttribute('value');
       setStatus('正在查找所选分类的历史文献…');
@@ -319,7 +318,7 @@ export class PrefsPane {
             progressBar.value = percent;
             setStatus(`${progress.phase === 'done' ? '同步完成' : '同步中'}：${progress.processed}/${progress.total}（${percent}%）${progress.title ? ` · ${progress.title}` : ''}`);
           }
-        }, manualVision);
+        });
         setStatus(
           `完成：共 ${report.total} 条，新建 ${report.created}，更新 ${report.updated}，无变化 ${report.unchanged}` +
           (report.errors.length ? `，失败 ${report.errors.length}：${report.errors.slice(0, 3).join('；')}` : '。'),
@@ -330,12 +329,10 @@ export class PrefsPane {
       } finally {
         syncing = false;
         button.removeAttribute('disabled');
-        $('zos-vision-run').removeAttribute('disabled');
         progressBar.hidden = true;
       }
     };
-    $('zos-sync-now').addEventListener('click', () => sync(false));
-    $('zos-vision-run').addEventListener('click', () => sync(true));
+    $('zos-sync-now').addEventListener('click', sync);
 
     const autoSync = $('zos-auto-sync');
     autoSync.checked = autoSyncEnabled();
