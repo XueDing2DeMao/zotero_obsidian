@@ -2,7 +2,7 @@
 
 将 Zotero 文献、PDF 高亮与批注同步到 Obsidian，并保留个人手写笔记。**只需安装 Zotero 插件，无需安装 Obsidian 插件。**
 
-当前版本：**v1.5.1（1.5.1）**。
+当前版本：**v1.6.0（1.6.0）**。
 
 ## 功能
 
@@ -17,7 +17,7 @@
 
 ## 安装
 
-下载 [v1.5.1 安装包](zotero-obsidian-sync/zotero-obsidian-sync-v1.5.1.xpi)。在 GitHub 文件页面点击下载原始文件，保留 `.xpi` 扩展名，无需解压。
+下载 [v1.6.0 安装包](zotero-obsidian-sync/zotero-obsidian-sync-v1.6.0.xpi)。在 GitHub 文件页面点击下载原始文件，保留 `.xpi` 扩展名，无需解压。
 
 1. 打开 Zotero → **工具 → 插件**。
 2. 点击齿轮 → **从文件安装插件**，选择下载的 XPI。
@@ -211,6 +211,41 @@ Zotero 摘录正文保存 LaTeX 源码，Obsidian 通过 `$...$` 和 `$$...$$` �
 
 验证覆盖正文替换、不加标记、保留评论、并发编辑保护、保存回滚、备份、重复点击防护及 Markdown 同步格式。未完成 Zotero 内真实 API→正文→Obsidian 的全流程实测。
 
+### 模型厂商选择（v1.6）
+
+识别设置仅保留启用、模型厂商、API 地址、模型、API Key、测试按钮和测试状态。使用说明与费用/数据处理说明保留在本文，不再占据设置面板。
+
+| 选项 | 初始模型 | 协议 |
+| --- | --- | --- |
+| 智谱 | glm-4.6v | Chat Completions |
+| OpenAI | gpt-4.1 | Responses |
+| 阿里云百炼 | qwen3-vl-plus | Chat Completions |
+| 硅基流动 | 手填账户可用的视觉模型 | Chat Completions |
+| OpenRouter | 手填账户可用的视觉模型 | Chat Completions |
+| 自定义 | 手填 | 按完整接口地址识别以上两种协议 |
+
+预设用于减少手填，API 地址与模型仍可编辑；默认模型不是质量排名或对账号权限的保证。阿里云默认北京域名，其他地域/专属业务空间需要填写对应地址，并使用匹配地域的 Key；官方说明旧域名仍可使用。[阿里云接口文档](https://help.aliyun.com/zh/model-studio/compatibility-of-openai-with-dashscope)
+
+切换厂商只更新表单，不发起网络请求。各厂商已保存的地址、模型和 Key 分开存储；新厂商的 Key 为空。同一面板内切回会恢复尚未保存的草稿，点击“保存设置”只保存当前厂商。关闭面板后未保存的草稿不保留。旧版本的单厂商配置会按地址识别，在首次切换并保存前归档到对应厂商配置，不覆盖原地址、模型或 Key。Key 仍保存在本机 Zotero 偏好中（未加密）。
+
+目前自定义仅支持 Responses / Chat Completions，不支持直接填写 Anthropic Messages 或 Gemini 原生接口。没有引入其他 Zotero 插件依赖，也不读取它们的密钥。测试按钮仍发送内置图片，验证鉴权与图片请求，不代表复杂公式识别准确率。
+
+### AI 接入方案调研（2026-11-28）
+
+以下结论基于实际源码，比较的是接入架构，不是模型效果排名。
+
+| 项目 | 源码中的实现 | 对本项目的价值 |
+| --- | --- | --- |
+| Translate for Zotero | 服务适配器和自定义 GPT 配置；按协议处理 Chat Completions、Responses、Anthropic 请求与流式结果 | 借鉴协议边界；其文字翻译 API 不宜当作通用图像 OCR 接口 |
+| PDF AI Translate | 厂商预设生成独立 profile，统一 OpenAI 兼容客户端，允许修改地址与模型 | 最接近当前设置需求；但其默认模型面向正文翻译，不能整套照搬到视觉识别 |
+| PapersGPT | publisher→models 配置映射、按厂商取 Key，Gemini/Claude 使用各自请求格式 | 借鉴厂商配置隔离；原生协议覆盖更广，但适配与维护量更大 |
+
+源码：[Translate GPT 实现](https://github.com/windingwind/zotero-pdf-translate/blob/4e3edb955fe20ff7a2f9a7595cd0264e39b13a29/src/modules/services/gpt.ts)、[Translate 公开 API](https://github.com/windingwind/zotero-pdf-translate/blob/4e3edb955fe20ff7a2f9a7595cd0264e39b13a29/src/api.ts)、[PDF AI Translate 厂商预设](https://github.com/111112200/zotero-pdf-ai-translate/blob/5a6ac532f8d047e697d5c8776a04409eeb33a197/src/modules/translate/providers.ts)、[PapersGPT 配置映射](https://github.com/papersgpt/papersgpt-for-zotero/blob/4c8d8fbfa14d1f2aa0d20ee24663a429c2c4d701/src/modules/Meet/papersgpt.ts)、[PapersGPT 协议实现](https://github.com/papersgpt/papersgpt-for-zotero/blob/4c8d8fbfa14d1f2aa0d20ee24663a429c2c4d701/src/modules/Meet/integratellms.ts)。
+
+建议采用“厂商预设＋独立配置＋协议适配器＋真实图片测试”，保持直接请求已配置服务。本版保留 OpenAI 官方 Responses 和其他厂商 Chat Completions 两条路径；以后确有 Claude/Gemini 原生使用需求时再增加适配器。公式准确性仍依靠视觉输入、PDF 字号/基线提示及结果校验，切换厂商本身不能保证更准确。当前智谱设置可以继续使用；若要比较模型，以相同的化学式、上下标、分式样本对照测试 GLM-4.6V、Qwen3-VL 或账户可用的 OpenAI 视觉模型，再按误识别率、延迟和实际用量决定。未进行跨厂商付费效果评测。
+
+能力与接口核对：[智谱 GLM-4.6V](https://docs.bigmodel.cn/cn/guide/models/vlm/glm-4.6v)、[百炼 Qwen-VL](https://help.aliyun.com/en/model-studio/qwen-vl-compatible-with-openai)、[OpenAI 图像输入](https://developers.openai.com/api/docs/guides/images-vision)、[硅基流动接口](https://docs.siliconflow.cn/docs/api/chat-completions-post)、[OpenRouter 图片输入](https://openrouter.ai/docs/guides/overview/multimodal/image-understanding)。
+
 ### 智谱配置示例
 
 - 地址：`https://open.bigmodel.cn/api/paas/v4/chat/completions`（也接受基础地址 `https://open.bigmodel.cn/api/paas/v4`）。`https://open.bigmodel.cn/api/v1` 会在发送前提示修正。
@@ -228,6 +263,10 @@ Zotero 摘录正文保存 LaTeX 源码，Obsidian 通过 `$...$` 和 `$$...$$` �
 - 可用 `git worktree add ../zotero_obsidian-pre-vision backup/pre-vision-20261127` 创建旧版本独立目录，不必丢弃当前修改。
 
 ## 版本记录
+
+### v1.6.0（简洁设置与厂商预设）
+
+移除识别设置中的说明段落，增加原生厂商选择菜单。切换厂商填入预设地址/模型，恢复该厂商自己的已保存配置或当前面板草稿；密钥不跨厂商沿用。保留旧配置迁移和自定义接口，新增配置隔离与 UI 切换测试。协议仍为 Responses / Chat Completions，未逐厂商进行真实 API 调用。回退标签：`backup/pre-provider-settings-20261128`。
 
 ### v1.5.1（公式背景色）
 

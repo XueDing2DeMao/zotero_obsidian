@@ -10,5 +10,5 @@ pref("extensions.obsidianSync.autoSync", true);
 pref("extensions.obsidianSync.deletionPolicy", "ask");
 pref("extensions.obsidianSync.vision.enabled", false);
 pref("extensions.obsidianSync.vision.endpoint", "https://api.openai.com/v1/responses");
-pref("extensions.obsidianSync.vision.model", "gpt-5.5");
+pref("extensions.obsidianSync.vision.model", "gpt-4.1");
 pref("extensions.obsidianSync.vision.apiKey", "");

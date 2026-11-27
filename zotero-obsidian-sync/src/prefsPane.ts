@@ -1,5 +1,6 @@
 import { getConfigFolder, saveConfigFolder } from './template/obsidianConfig';
-import { getVisionSettings, saveVisionSettings, validateVisionSettings } from './vision/settings';
+import { getVisionSettings, getVisionProviderProfile, saveVisionSettings, validateVisionSettings } from './vision/settings';
+import { VISION_PROVIDERS, providerPreset } from './vision/providers';
 import { testVisionConnection, connectionErrorMessage } from './vision/testConnection';
 import { inspectStyles, repairStyles } from './template/tagStyles';
 import { getDeletionPolicy, setDeletionPolicy, DeletionPolicy } from './engine/deletions';
@@ -42,11 +43,22 @@ export class PrefsPane {
     const unfiledInput: any = $('zos-unfiled-folder');
     const statusEl: any = $('zos-status');
     const visionSettings = getVisionSettings();
+    const providerSelect = $('zos-vision-provider');
+    const providerPopup = $('zos-vision-provider-popup');
+    for (const preset of VISION_PROVIDERS) {
+      const option = doc.createXULElement('menuitem');
+      option.setAttribute('value', preset.id);
+      option.setAttribute('label', preset.label);
+      providerPopup.appendChild(option);
+    }
+    let selectedProvider = visionSettings.provider!;
+    providerSelect.value = selectedProvider;
     $('zos-vision-enabled').checked = visionSettings.enabled;
     $('zos-vision-endpoint').value = visionSettings.endpoint;
     $('zos-vision-model').value = visionSettings.model;
     $('zos-vision-key').value = visionSettings.apiKey;
     const readVisionSettings = () => ({
+      provider: selectedProvider,
       enabled: !!$('zos-vision-enabled').checked,
       endpoint: String($('zos-vision-endpoint').value ?? '').trim(),
       model: String($('zos-vision-model').value ?? '').trim(),
@@ -56,6 +68,20 @@ export class PrefsPane {
     const visionStatus = $('zos-vision-status');
     let testingVision = false;
     let visionRevision = 0;
+    const providerDrafts = new Map<string, ReturnType<typeof readVisionSettings>>();
+    providerSelect.addEventListener('command', () => {
+      const next = providerPreset(String(providerSelect.value)).id;
+      if (next === selectedProvider) return;
+      providerDrafts.set(selectedProvider, readVisionSettings());
+      const profile = providerDrafts.get(next) ?? getVisionProviderProfile(next);
+      selectedProvider = next;
+      providerSelect.value = next;
+      $('zos-vision-endpoint').value = profile.endpoint;
+      $('zos-vision-model').value = profile.model;
+      $('zos-vision-key').value = profile.apiKey;
+      visionRevision++;
+      visionStatus.textContent = '配置已修改，请重新测试';
+    });
     for (const id of ['zos-vision-endpoint', 'zos-vision-model', 'zos-vision-key']) {
       $(id).addEventListener('input', () => {
         visionRevision++;
