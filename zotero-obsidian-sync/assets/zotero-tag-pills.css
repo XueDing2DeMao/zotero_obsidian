@@ -1,0 +1,26 @@
+/* Scoped to notes whose cssclasses includes zotero-literature. */
+.zotero-literature {
+  --tag-color: #2088d6;
+  --tag-color-hover: #126bb0;
+  --tag-background: #eef7ff;
+  --tag-background-hover: #e0f0ff;
+  --tag-border-color: #cce6ff;
+  --tag-border-color-hover: #a7d4fa;
+  --tag-border-width: 1px;
+  --tag-radius: 999px;
+  --tag-padding-x: 0.55em;
+  --tag-padding-y: 0.08em;
+}
+.zotero-literature a.tag,
+.zotero-literature .metadata-property[data-property-key="tags"] .multi-select-pill {
+  color: #2088d6;
+  background-color: #eef7ff;
+  border: 1px solid #cce6ff;
+  border-radius: 999px;
+  padding: 0.08em 0.55em;
+  text-decoration: none;
+}
+.zotero-literature a.tag:hover {
+  color: #126bb0;
+  background-color: #e0f0ff;
+}

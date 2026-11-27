@@ -1,3 +1,5 @@
+import { restoreItemNote } from './restorations';
+import { updateAnnotations } from './annotations';
 /**
  * Item → note conversion and conflict-safe file placement.
  */
@@ -8,15 +10,17 @@ import {
   renderNote,
   updateNote,
   readNoteItemKey,
+  needsTemplateMigration,
 } from '../template/noteTemplate';
 import { CollectionNode, CollectionTree } from './collectionMirror';
 import { ItemState, StateStore } from '../state/stateStore';
-import { exists, readText, writeText, absPath } from '../vault/fs';
+import { exists, readText, writeText, absPath, ensureDir } from '../vault/fs';
 
 export interface SyncedNoteResult {
   itemKey: string;
   notePath: string;
   action: 'created' | 'updated' | 'unchanged';
+  movedFrom?: string;
 }
 
 /** Format one creator for display: "Last, First" or institutional name. */
@@ -96,14 +100,15 @@ export async function resolveNotePath(
   truncateTitle: number,
 ): Promise<string> {
   const base = sanitizeTitle(title, truncateTitle);
-  const preferred = joinVaultPath(folderPath, `${base}.md`);
-  if (!(await exists(absPath(vaultPath, preferred)))) {
-    return preferred;
+  let candidate = joinVaultPath(folderPath, `${base}.md`);
+  let suffix = 0;
+  while (await exists(absPath(vaultPath, candidate))) {
+    const content = await readText(absPath(vaultPath, candidate));
+    if (content && readNoteItemKey(content) === itemKey) return candidate;
+    candidate = joinVaultPath(folderPath, `${base} (${itemKey}${suffix ? `-${suffix}` : ''}).md`);
+    suffix++;
   }
-  const existing = await readText(absPath(vaultPath, preferred));
-  const existingKey = existing ? readNoteItemKey(existing) : null;
-  if (existingKey === itemKey) return preferred;
-  return joinVaultPath(folderPath, `${base} (${itemKey}).md`);
+  return candidate;
 }
 
 function stripVolatile(content: string): string {
@@ -121,6 +126,7 @@ export async function syncItemNote(
   truncateTitle: number,
   state: StateStore,
 ): Promise<SyncedNoteResult> {
+  await restoreItemNote(state, vaultPath, libraryID, item.key);
   const { data, primaryCollectionKey } = buildItemData(
     item,
     tree,
@@ -131,6 +137,12 @@ export async function syncItemNote(
 
   // 1. remember the previous note path (if any) for this key
   const previous = state.getItem(libraryID, item.key)?.notePath;
+  if (previous && await exists(absPath(vaultPath, previous))) {
+    const previousContent = await readText(absPath(vaultPath, previous));
+    if (!previousContent || readNoteItemKey(previousContent) !== item.key) {
+      throw new Error('已同步笔记的文献标识或属性无法识别，已停止更新以保护原文：' + previous);
+    }
+  }
 
   // 2. resolve target path
   let notePath = await resolveNotePath(
@@ -141,22 +153,27 @@ export async function syncItemNote(
     truncateTitle,
   );
 
-  // 3. If we had a previous path that still belongs to us but differs,
-  //    prefer the previously-known path to avoid duplicate notes.
-  if (
-    previous &&
-    previous !== notePath &&
-    (await exists(absPath(vaultPath, previous)))
-  ) {
-    const prevContent = await readText(absPath(vaultPath, previous));
-    const prevKey = prevContent ? readNoteItemKey(prevContent) : null;
-    if (prevKey === item.key) {
+  let movedFrom: string | undefined;
+  if (previous && await exists(absPath(vaultPath, previous))) {
+    const previousFolder = previous.slice(0, previous.lastIndexOf('/'));
+    const targetFolder = data.primaryCollectionPath ?? joinVaultPath(rootFolder, unfiledFolder);
+    if (previousFolder === targetFolder) {
+      // Preserve existing filenames (including collision suffixes) within a folder.
       notePath = previous;
+    } else {
+      // Even a second file with the same item key may contain different handwriting.
+      // Do not overwrite it when relocating the tracked original.
+      const base = notePath.replace(/\.md$/i, '');
+      let suffix = 1;
+      while (await exists(absPath(vaultPath, notePath))) {
+        notePath = `${base} (迁移 ${item.key}-${suffix++}).md`;
+      }
+      movedFrom = previous;
     }
   }
 
   const abs = absPath(vaultPath, notePath);
-  const existing = await readText(abs);
+  const existing = await readText(absPath(vaultPath, movedFrom ?? notePath));
   const existingKey = existing ? readNoteItemKey(existing) : null;
 
   let content: string;
@@ -170,7 +187,27 @@ export async function syncItemNote(
       stripVolatile(content) === stripVolatile(existing) ? 'unchanged' : 'updated';
   }
 
-  await writeText(abs, content);
+  content = await updateAnnotations(content, item);
+  if (existing && existingKey === item.key) {
+    action = stripVolatile(content) === stripVolatile(existing) ? 'unchanged' : 'updated';
+  }
+  if (movedFrom) action = 'updated';
+  if (action !== 'unchanged') {
+    if (existing && existingKey === item.key && needsTemplateMigration(existing)) {
+      const backupDir = PathUtils.join(vaultPath, '.zotero-obsidian-sync', 'template-v2-backups');
+      await ensureDir(backupDir);
+      const backup = PathUtils.join(backupDir, `${libraryID}-${item.key}.md`);
+      if (!await exists(backup)) await IOUtils.writeUTF8(backup, existing, { noOverwrite: true });
+    }
+    if (movedFrom) {
+      await ensureDir(PathUtils.parent(abs));
+      await IOUtils.move(absPath(vaultPath, movedFrom), abs, { noOverwrite: true });
+      const oldState = state.getItem(libraryID, item.key)!;
+      state.upsertItem(libraryID, item.key, { ...oldState, notePath });
+      await state.flush();
+    }
+    await writeText(abs, content);
+  }
 
   const itemState: ItemState = {
     notePath,
@@ -179,10 +216,11 @@ export async function syncItemNote(
       .map((id: number) => tree.byID.get(id)?.key)
       .filter((k?: string): k is string => !!k),
     itemVersion: item.version ?? 0,
+    templateVersion: 2,
     annotations: state.getItem(libraryID, item.key)?.annotations ?? {},
     status: 'active',
   };
   state.upsertItem(libraryID, item.key, itemState);
 
-  return { itemKey: item.key, notePath, action };
+  return { itemKey: item.key, notePath, action, movedFrom };
 }

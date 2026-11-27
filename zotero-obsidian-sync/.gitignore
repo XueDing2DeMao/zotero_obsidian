@@ -3,3 +3,4 @@ build/
 *.xpi
 *.tmp
 .DS_Store
+!zotero-obsidian-sync-v1.0.0.xpi

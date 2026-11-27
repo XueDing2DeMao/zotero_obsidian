@@ -23,7 +23,7 @@ export function buildCollectionTree(
   libraryID: number,
   rootFolder: string,
 ): CollectionTree {
-  const all = Zotero.Collections.getByLibrary(libraryID, false) ?? [];
+  const all = Zotero.Collections.getByLibrary(libraryID, true) ?? [];
   const byID = new Map<number, CollectionNode>();
   const byKey = new Map<string, CollectionNode>();
 
@@ -32,7 +32,7 @@ export function buildCollectionTree(
     const node: CollectionNode = {
       id: col.id,
       key: col.key,
-      name: sanitizeFolderName(col.name ?? ''),
+      name: col.name ?? '',
       path: '',
       parentID: col.parentID || null,
     };
@@ -45,17 +45,17 @@ export function buildCollectionTree(
     if (node.path) return node.path;
     if (seen.has(node.id)) {
       Zotero.debug(`ObsidianSync: collection cycle at ${node.key}`);
-      return joinVaultPath(rootFolder, node.name);
+      return joinVaultPath(rootFolder, sanitizeFolderName(node.name));
     }
     seen.add(node.id);
     let path: string;
     if (node.parentID == null) {
-      path = joinVaultPath(rootFolder, node.name);
+      path = joinVaultPath(rootFolder, sanitizeFolderName(node.name));
     } else {
       const parent = byID.get(node.parentID);
       path = parent
-        ? joinVaultPath(resolvePath(parent, seen), node.name)
-        : joinVaultPath(rootFolder, node.name);
+        ? joinVaultPath(resolvePath(parent, seen), sanitizeFolderName(node.name))
+        : joinVaultPath(rootFolder, sanitizeFolderName(node.name));
     }
     node.path = path;
     return path;
@@ -86,4 +86,23 @@ export async function ensureFolderPath(
     });
   }
   return abs;
+}
+
+/** Remove only obsolete empty folders, never user files or current hierarchy. */
+export async function cleanEmptyFolders(vaultPath: string, oldPaths: Set<string>, protectedPaths: Set<string>): Promise<void> {
+  const candidates = new Set<string>();
+  for (const path of oldPaths) {
+    if (PathUtils.isAbsolute(path) || path.split('/').some(part => part === '..' || part.startsWith('.'))) continue;
+    const parts = path.split('/').filter(Boolean);
+    while (parts.length) { candidates.add(parts.join('/')); parts.pop(); }
+  }
+  for (const path of [...candidates].sort((a, b) => b.split('/').length - a.split('/').length)) {
+    if (protectedPaths.has(path)) continue;
+    const absolute = PathUtils.join(vaultPath, ...path.split('/'));
+    try {
+      if (await IOUtils.exists(absolute) && (await IOUtils.getChildren(absolute)).length === 0) {
+        await IOUtils.remove(absolute); // Non-recursive: a concurrent new file prevents removal.
+      }
+    } catch (e) { Zotero.debug(`ObsidianSync: retained directory ${path}: ${String(e)}`); }
+  }
 }

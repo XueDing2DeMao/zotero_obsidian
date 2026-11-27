@@ -28,3 +28,7 @@ export function getPrefs(): PluginPrefs {
 export function setPref(name: keyof PluginPrefs, value: string | number): void {
   Zotero.Prefs.set(`${PREFIX}${name}`, value, true);
 }
+
+export function autoSyncEnabled(): boolean {
+  return Zotero.Prefs.get(`${PREFIX}autoSync`, true) !== false;
+}

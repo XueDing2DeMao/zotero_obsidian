@@ -1,0 +1,13 @@
+/* Hide HTML-comment metadata in synced literature notes, including active lines.
+   Keep code blocks and ordinary note text visible. */
+.markdown-source-view.zotero-literature .cm-line:not(.HyperMD-codeblock) .cm-comment:not(.cm-inline-code) {
+  display: none !important;
+}
+.markdown-source-view.zotero-literature .cm-line:not(.HyperMD-codeblock):has(> .cm-comment):not(:has(> :not(.cm-comment))) {
+  font-size: 0 !important;
+  line-height: 0 !important;
+  min-height: 0 !important;
+  height: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+}

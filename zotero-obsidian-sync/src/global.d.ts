@@ -8,9 +8,11 @@
 
 declare const Components: any;
 declare const Services: any;
+declare const ChromeUtils: any;
 
 declare const IOUtils: {
   exists(path: string): Promise<boolean>;
+  getChildren(path: string): Promise<string[]>;
   readUTF8(path: string): Promise<string>;
   writeUTF8(
     path: string,
@@ -135,10 +137,11 @@ interface ZoteroGlobal {
   };
   Items: {
     getAsync(ids: number[]): Promise<ZoteroItem[]>;
+    getByLibraryAndKeyAsync(libraryID: number, key: string): Promise<ZoteroItem | false>;
   };
   Collections: {
     get(id: number): ZoteroCollection | undefined;
-    getByLibrary(libraryID: number, onlyTopLevel?: boolean): ZoteroCollection[];
+    getByLibrary(libraryID: number, recursive?: boolean, includeTrashed?: boolean): ZoteroCollection[];
   };
   Libraries: {
     userLibraryID: number;
@@ -163,3 +166,5 @@ interface ZoteroGlobal {
 }
 
 declare const Zotero: ZoteroGlobal & { ObsidianSync?: any };
+
+declare module '*.css' { const css: string; export default css; }

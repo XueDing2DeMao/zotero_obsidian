@@ -1,12 +1,13 @@
 {
   "manifest_version": 2,
   "name": "Zotero Obsidian Sync",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Sync Zotero literature, annotations and highlights into Obsidian vault notes.",
   "author": "zotero-obsidian-sync contributors",
   "applications": {
     "zotero": {
       "id": "obsidian-sync@zotero-obsidian",
+      "update_url": "https://zotero-obsidian-sync.invalid/updates.json",
       "strict_min_version": "7.0",
       "strict_max_version": "11.*"
     }

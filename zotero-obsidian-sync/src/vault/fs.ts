@@ -54,8 +54,10 @@ export async function moveToTrash(
   const segments = relativePath.split('/');
   const name = segments[segments.length - 1];
   const base = name.replace(/\.md$/i, '');
-  const dest = PathUtils.join(trashDir, `${base}-${timestamp}.md`);
-  await moveFile(src, dest);
+  let dest = PathUtils.join(trashDir, `${base}-${timestamp}.md`);
+  let suffix = 0;
+  while (await exists(dest)) dest = PathUtils.join(trashDir, `${base}-${timestamp}-${++suffix}.md`);
+  await IOUtils.move(src, dest, { noOverwrite: true });
   return dest;
 }
 
