@@ -53,3 +53,22 @@ export function yamlValue(value: string): string {
   }
   return value;
 }
+
+/** Stable portable filename, leaving space for collision suffixes and .md. */
+export function literatureFilename(date: string, creator: any, title: string): string {
+  const year = String(date ?? '').match(/\b\d{4}\b/)?.[0] || '未知年份';
+  const last = String(creator?.lastName || creator?.name || '').trim();
+  const first = String(creator?.firstName || '').trim();
+  const chinese = /\p{Script=Han}/u.test(last) && (!first || /^[\p{Script=Han}\s·]+$/u.test(first));
+  const author = chinese ? (last + first).replace(/\s/g, '') : last || first || '未知作者';
+  const bytes = (text: string) => new TextEncoder().encode(text).length;
+  const fit = (text: string, budget: number) => {
+    let out = '';
+    for (const char of text) { if (bytes(out + char) > budget) break; out += char; }
+    return out.replace(/[.\s]+$/, '');
+  };
+  const prefix = `${year}_${fit(sanitizeTitle(author, Number.MAX_SAFE_INTEGER), 60)}_`;
+  const budget = 180 - bytes(prefix);
+  const full = sanitizeTitle(title, Number.MAX_SAFE_INTEGER);
+  return prefix + fit(full, budget);
+}

@@ -15,6 +15,7 @@ export interface NoteItemData {
   lastAuthor: string;
   authorCount: number;
   doi: string;
+  journal?: string;
   itemType: string;
   libraryName: string;
   itemKey: string;
@@ -58,6 +59,7 @@ function renderFrontmatter(d: NoteItemData, fm: string | null): string {
   for (const [key, value] of Object.entries({
     title: d.title, authors: d.authors, first_author: d.firstAuthor,
     last_author: d.lastAuthor, author_count: d.authorCount, doi: normalizeDOI(d.doi),
+    journal: d.journal ?? '',
     分类: d.collectionPaths, tags: d.tags,
   })) doc.set(key, value);
   const existingClasses = doc.toJS()?.cssclasses;

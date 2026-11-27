@@ -6,6 +6,36 @@ function escapeHTML(value: string): string {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+function citationLabel(item: any, page: string): string {
+  const creators = item.getCreators?.() ?? [];
+  const authors = creators.filter((c: any) => {
+    const type = c.creatorType || (c.creatorTypeID != null ? Zotero.CreatorTypes?.getName?.(c.creatorTypeID) : undefined);
+    return type === 'author';
+  });
+  // Untyped creators are accepted for older data, but editors/translators are not authors.
+  const source = authors.length ? authors : creators.filter((c: any) => !c.creatorType && c.creatorTypeID == null);
+  const names = source.map((c: any) => {
+    const last = String(c.lastName || c.name || '').trim();
+    const first = String(c.firstName || '').trim();
+    return /\p{Script=Han}/u.test(last) && (!first || /^[\p{Script=Han}\s·]+$/u.test(first))
+      ? (last + first).replace(/\s/g, '') : last || first;
+  }).filter(Boolean);
+  const author = names.length > 1 ? `${names[0]} et al.` : names[0] || String(item.getField?.('title') || '未知文献');
+  const year = String(item.getField?.('date') ?? '').match(/\b\d{4}\b/)?.[0];
+  return escapeHTML([author, year, page ? `p${page}` : ''].filter(Boolean).join(', '))
+    .replace(/[\\`*_{}\[\]]/g, '\\$&').replace(/\r?\n/g, ' ');
+}
+
+/** Annotation creation time; never substitute the sync time. */
+function annotationTime(value: unknown): string {
+  const raw = String(value ?? '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(raw)) return '';
+  const date = new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(raw) ? raw.replace(' ', 'T') + 'Z' : raw);
+  if (!Number.isFinite(date.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 /** Rebuild the managed block from live annotations, including removals. */
 export async function updateAnnotations(content: string, item: any): Promise<string> {
   const lines = [ANNOTATIONS_BEGIN, '## 高亮与批注', ''];
@@ -27,32 +57,32 @@ export async function updateAnnotations(content: string, item: any): Promise<str
       let pageIndex = 0;
       try { pageIndex = JSON.parse(a.annotationPosition || '{}').pageIndex ?? 0; } catch { /* use first page */ }
       const uri = `zotero://open-pdf/library/items/${attachment.key}?page=${Number(pageIndex) + 1}&annotation=${a.key}`;
-      if (isText) entry.push(`### ${page ? `第 ${page} 页` : '文字注释'}`);
+      const parts: string[] = [];
       const validColor = /^#[0-9a-f]{6}$/i.test(String(a.annotationColor ?? ''));
       const color = validColor ? String(a.annotationColor) : 'currentColor';
       if (isText) {
-        // Zotero stores free-text annotation content in annotationComment.
         const text = String(a.annotationComment ?? a.annotationText ?? '');
-        entry.push('', `<div style="border-left: 4px solid ${color}; padding: 0.5em 0.75em; color: ${color};">${escapeHTML(text).replace(/\r?\n/g, '<br />')}</div>`, '');
+        if (text) parts.push(`<span style="color: ${color}">${escapeHTML(text).replace(/\r?\n/g, '<br />')}</span>`);
       } else {
         if (a.annotationText) {
           const text = escapeHTML(String(a.annotationText)).replace(/\r?\n/g, '<br />');
-          entry.push('', `<div style="border-left: 4px solid ${color}; padding: 0.5em 0.75em;"><mark style="background-color: ${validColor ? color : 'transparent'}; color: ${validColor ? '#111111' : 'inherit'};">${text}</mark></div>`);
+          parts.push(`<span class="highlight" style="background-color: ${validColor ? color + '80' : 'transparent'}">${text}</span>`);
         }
-        if (a.annotationComment) {
-          const comment = escapeHTML(String(a.annotationComment)).replace(/\r?\n/g, '<br />');
-          entry.push('', `<div style="border-left: 4px solid ${color}; padding: 0.5em 0.75em;">评论：${comment}</div>`);
-        }
+        if (a.annotationComment) parts.push(escapeHTML(String(a.annotationComment)).replace(/\r?\n/g, '<br />'));
       }
       const tags = [...new Set<string>((a.getTags?.() ?? []).map((tag: any) => String(tag.tag ?? '').trim()).filter(Boolean))];
       if (tags.length) {
-        entry.push('', '**标签**： ' + tags.map(tag => {
+        parts.push(tags.map(tag => {
           // Preserve the original label if it cannot be an Obsidian hashtag.
           if (/^[\p{L}\p{N}_/-]+$/u.test(tag) && /[\p{L}_-]/u.test(tag) && !tag.startsWith('/') && !tag.endsWith('/') && !tag.includes('//')) return `#${tag}`;
           return `<a class="tag" href="obsidian://search?query=${encodeURIComponent(JSON.stringify(tag))}">#${escapeHTML(tag)}</a>`;
-        }).join(' · '));
+        }).join(' '));
       }
-      entry.push('', `[${page ? `第 ${page} 页 · ` : ''}在 Zotero 中查看](${uri})`, '');
+      parts.push(`([${citationLabel(item, page)}](${uri}))`);
+      const time = annotationTime(a.dateAdded);
+      if (time) parts.push(`<span style="font-size:12px; color: #bdbdbd">${time}</span>`);
+      // An invisible separator prevents consecutive Markdown quotes merging into one frame.
+      entry.push(parts.map(part => `> ${part}`).join('\n>\n'), '', '<!-- zos:annotation -->', '');
     }
   }
   for (const [category, entries] of groups) {

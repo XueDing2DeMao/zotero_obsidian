@@ -30,7 +30,7 @@ for (const [src, out] of [
   });
 }
 
-const { sanitizeTitle, joinVaultPath, yamlString } = await import(
+const { sanitizeTitle, joinVaultPath, yamlString, literatureFilename } = await import(
   pathToFileURL(join(dir, 'paths.mjs'))
 );
 const {
@@ -176,3 +176,11 @@ assert.ok(updateNote(legacy.replace(/\n/g, '\r\n'), data()).includes('Keep tail 
 assert.throws(() => updateNote(legacy.replace('%% END zotero-annotations %%', ''), data()), /同步边界/);
 assert.throws(() => updateNote(legacy.replace('title: Old title', 'title: [invalid'), data()), /YAML/);
 console.log('✅ template migration, custom YAML and handwritten content tests passed');
+
+assert.equal(literatureFilename('2024-05-01', {lastName:'Zhang',firstName:'Wei'}, 'Spatial immune atlas of human cancers'), '2024_Zhang_Spatial immune atlas of human cancers');
+assert.equal(literatureFilename('2023', {lastName:'王',firstName:'小明'}, '肿瘤/免疫:机制'), '2023_王小明_肿瘤 免疫 机制');
+assert.equal(literatureFilename('', null, 'Title'), '未知年份_未知作者_Title');
+assert.equal(literatureFilename('2024', {lastName:'Zhang'}, 'x'.repeat(130)), '2024_Zhang_' + 'x'.repeat(130));
+assert.ok(Buffer.byteLength(literatureFilename('2024', {lastName:'王小明'}, '免疫'.repeat(300))) <= 180);
+assert.ok(renderNote({...data(), journal:'Nature'}).includes('journal: Nature'));
+console.log('✅ filename metadata, Chinese authors, full titles, byte limits and journal property passed');

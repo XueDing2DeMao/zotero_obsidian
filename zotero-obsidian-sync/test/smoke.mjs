@@ -4,7 +4,8 @@
  * Validates the full sync path: collection tree → folders → notes.
  */
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync, mkdirSync, writeFileSync, rmSync, statSync, readdirSync, rmdirSync } from 'node:fs';
+import { parse } from 'yaml';
+import { readFileSync, renameSync, existsSync, mkdirSync, writeFileSync, rmSync, statSync, readdirSync, rmdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, basename, isAbsolute, normalize } from 'node:path';
 import { readFileSync as rf } from 'node:fs';
@@ -75,7 +76,7 @@ function makeItem(key, id, fields, creators, collectionIDs, version) {
     libraryID: 1,
     itemTypeID: 19, // journalArticle-ish
     deleted: false,
-    getField: (f) => fields[f] ?? '',
+    getField: (f) => fields[f] ?? (f === 'date' ? '2024' : ''),
     getCreators: () => creators,
     getTags: () => [],
     getCollections: () => collectionIDs,
@@ -111,7 +112,7 @@ const items = [
     'MNOP3456',
     104,
     { title: 'Attention Is All You Need', DOI: '' },
-    [{ firstName: 'A', lastName: 'B', fieldMode: 0, creatorTypeID: 0 }],
+    [{ firstName: 'A', lastName: 'Vaswani', fieldMode: 0, creatorTypeID: 0 }],
     [12],
     1,
   ),
@@ -195,10 +196,10 @@ assert.equal(report.created, 4);
 assert.equal(report.errors.length, 0);
 
 const expected = [
-  'Zotero/深度学习/Transformer/Attention Is All You Need.md',
-  'Zotero/深度学习/Transformer/Attention Is All You Need (MNOP3456).md',
-  'Zotero/深度学习/Attention Is All You Need.md',
-  'Zotero/未分类/A Study of Unfiled Papers Part 1.md',
+  'Zotero/深度学习/Transformer/2024_Vaswani_Attention Is All You Need.md',
+  'Zotero/深度学习/Transformer/2024_Vaswani_Attention Is All You Need (MNOP3456).md',
+  'Zotero/深度学习/2024_OpenAI_Attention Is All You Need.md',
+  'Zotero/未分类/2024_王小明_A Study of Unfiled Papers Part 1.md',
 ];
 for (const rel of expected) {
   assert.ok(existsSync(join(vault, rel)), `missing ${rel}`);
@@ -298,21 +299,21 @@ Zotero.Search = class {
 const parentOnlyVault = join(work, 'parent-only');
 const parentReport = await addon.syncAll({ ...scopedPrefs, vaultPath: parentOnlyVault }, false, ['COLL0001']);
 assert.equal(parentReport.total, 1);
-assert.ok(existsSync(join(parentOnlyVault, 'Zotero/Obsidian 测试/Attention Is All You Need.md')));
+assert.ok(existsSync(join(parentOnlyVault, 'Zotero/Obsidian 测试/2024_OpenAI_Attention Is All You Need.md')));
 assert.ok(!existsSync(join(parentOnlyVault, 'Zotero/Obsidian 测试/Transformer')));
 const childOnlyVault = join(work, 'child-only');
 const childReport = await addon.syncAll({ ...scopedPrefs, vaultPath: childOnlyVault }, false, ['COLL0002']);
 assert.equal(childReport.total, 2);
-assert.ok(existsSync(join(childOnlyVault, 'Zotero/Obsidian 测试/Transformer/Attention Is All You Need.md')));
+assert.ok(existsSync(join(childOnlyVault, 'Zotero/Obsidian 测试/Transformer/2024_Vaswani_Attention Is All You Need.md')));
 assert.ok(!existsSync(join(childOnlyVault, 'Zotero/Transformer')));
-assert.ok(!existsSync(join(childOnlyVault, 'Zotero/Obsidian 测试/Attention Is All You Need.md')));
+assert.ok(!existsSync(join(childOnlyVault, 'Zotero/Obsidian 测试/2024_OpenAI_Attention Is All You Need.md')));
 const scopedReport = await addon.syncAll(scopedPrefs, false, ['COLL0001', 'COLL0002']);
 assert.equal(scopedReport.total, 3);
 assert.equal(scopedReport.created, 3);
 assert.equal(scopedReport.errors.length, 0);
 assert.ok(searchConditions.some(c => c[0] === 'collection' && c[2] === 'COLL0002'));
 assert.ok(!searchConditions.some(c => c[0] === 'recursive' && c[1] === 'true'));
-assert.ok(existsSync(join(scopedVault, 'Zotero/Obsidian 测试/Transformer/Attention Is All You Need.md')));
+assert.ok(existsSync(join(scopedVault, 'Zotero/Obsidian 测试/Transformer/2024_Vaswani_Attention Is All You Need.md')));
 assert.ok(!existsSync(join(scopedVault, 'Zotero/Other')));
 assert.ok(!existsSync(join(scopedVault, 'Zotero/未分类')));
 const scopedAgain = await addon.syncAll(scopedPrefs, false, ['COLL0001', 'COLL0002']);
@@ -349,7 +350,7 @@ const attachment = { id: 500, key: 'PDF00001', isFileAttachment: () => true, get
 items[0].getAttachments = () => [500];
 const originalGet = Zotero.Items.getAsync;
 Zotero.Items.getAsync = async ids => [...await originalGet(ids), ...(ids.includes(500) ? [attachment] : [])];
-const noteFile = join(scopedVault, 'Zotero/Obsidian 测试/Transformer/Attention Is All You Need.md');
+const noteFile = join(scopedVault, 'Zotero/Obsidian 测试/Transformer/2024_Vaswani_Attention Is All You Need.md');
 writeFileSync(noteFile, readFileSync(noteFile, 'utf8').replace('## 我的笔记', '## 我的笔记\nKeep my personal text'));
 const pause = () => new Promise(resolve => setTimeout(resolve, 1800));
 notifier.notify('add', 'item', [500]);
@@ -357,11 +358,11 @@ notifier.notify('modify', 'item', [501]);
 await pause();
 let annotated = readFileSync(noteFile, 'utf8');
 assert.ok(annotated.includes('First highlight'));
-assert.ok(annotated.includes('评论：My comment'));
+assert.ok(annotated.includes('> My comment'));
 assert.ok(annotated.includes('### 创新点'));
-assert.ok(annotated.includes('background-color: #FFD400;'));
-assert.ok(annotated.includes('border-left: 4px solid #FFD400;'));
-assert.ok(annotated.includes('**标签**： #待引用 · #方法创新'));
+assert.ok(annotated.includes('background-color: #FFD40080'));
+assert.ok(annotated.includes('> <span class="highlight"'));
+assert.ok(annotated.includes('> #待引用 #方法创新'));
 assert.ok(annotated.includes('class="tag"'));
 assert.ok(annotated.includes('>#two words</a>'));
 assert.ok(annotated.includes('obsidian://search?query='));
@@ -402,7 +403,7 @@ await pause();
 annotated = readFileSync(noteFile, 'utf8');
 const textSection = annotated.split('## 添加文本\n')[1];
 assert.ok(textSection.includes('First free text<br />Second line &lt;example&gt;'));
-assert.ok(textSection.includes('color: #2ea8e5;'));
+assert.ok(textSection.includes('color: #2ea8e5'));
 assert.ok(textSection.includes('#文字注释'));
 assert.ok(textSection.includes('page=3&annotation=TEXT0001'));
 assert.ok(!annotated.split('## 添加文本\n')[0].includes('First free text'));
@@ -412,7 +413,7 @@ notifier.notify('modify', 'item', [502]);
 await pause();
 annotated = readFileSync(noteFile, 'utf8');
 assert.ok(annotated.includes('Updated free text'));
-assert.ok(annotated.includes('color: #ff6666;'));
+assert.ok(annotated.includes('color: #ff6666'));
 assert.ok(!annotated.includes('First free text'));
 assert.ok(annotated.includes('Keep my personal text'));
 annotations = [];
@@ -427,24 +428,24 @@ const added = makeItem('NEW00001', 600, { title: 'New import' }, [], [11], 1);
 items.push(added);
 notifier.notify('add', 'collection-item', ['11-600']);
 await pause();
-assert.ok(existsSync(join(scopedVault, 'Zotero/Obsidian 测试/New import.md')));
+assert.ok(existsSync(join(scopedVault, 'Zotero/Obsidian 测试/2024_未知作者_New import.md')));
 prefStore.set('extensions.obsidianSync.autoSync', false);
 items.push(makeItem('NEW00002', 601, { title: 'Paused import' }, [], [11], 1));
 notifier.notify('add', 'item', [601]);
 await pause();
-assert.ok(!existsSync(join(scopedVault, 'Zotero/Obsidian 测试/Paused import.md')));
+assert.ok(!existsSync(join(scopedVault, 'Zotero/Obsidian 测试/2024_未知作者_Paused import.md')));
 // Changing the selected scope changes both historical and automatic sync.
 prefStore.set('extensions.obsidianSync.autoSync', true);
 prefStore.set('extensions.obsidianSync.collectionKeys', JSON.stringify(['OTHER001']));
 items.push(makeItem('OLD00001', 700, { title: 'Historical other paper' }, [], [99], 1));
 const historical = await addon.syncAllFromPrefs();
 assert.equal(historical.total, 2);
-assert.ok(existsSync(join(scopedVault, 'Zotero/Other/Historical other paper.md')));
+assert.ok(existsSync(join(scopedVault, 'Zotero/Other/2024_未知作者_Historical other paper.md')));
 items.push(makeItem('NEW00003', 701, { title: 'Automatic other paper' }, [], [99], 1));
 notifier.notify('add', 'collection-item', ['99-701']);
 await pause();
-assert.ok(existsSync(join(scopedVault, 'Zotero/Other/Automatic other paper.md')));
-assert.ok(!existsSync(join(scopedVault, 'Zotero/Obsidian 测试/Paused import.md')));
+assert.ok(existsSync(join(scopedVault, 'Zotero/Other/2024_未知作者_Automatic other paper.md')));
+assert.ok(!existsSync(join(scopedVault, 'Zotero/Obsidian 测试/2024_未知作者_Paused import.md')));
 assert.ok(progressWindows.some(w => w.closed && w.headlines.some(h => /同步进度.*100%/.test(h))));
 assert.ok(progressWindows.some(w => w.headlines.includes('Obsidian 同步完成') && w.timeout === 6000));
 const oldAttachments = items[0].getAttachments;
@@ -462,14 +463,14 @@ globalThis.Services = { prompt: {
   BUTTON_POS_0: 1, BUTTON_POS_1: 256, BUTTON_TITLE_IS_STRING: 127, BUTTON_POS_1_DEFAULT: 16777216,
   confirmEx: (...args) => { deletionPrompts++; args[8].value = true; return 0; },
 } };
-const historyNotePath = join(scopedVault, 'Zotero/Other/Historical other paper.md');
+const historyNotePath = join(scopedVault, 'Zotero/Other/2024_未知作者_Historical other paper.md');
 writeFileSync(historyNotePath, readFileSync(historyNotePath, 'utf8').replace('## 我的笔记', '## 我的笔记\nOriginal handwritten content to restore'));
 items.find(i => i.key === 'OLD00001').deleted = true;
 notifier.notify('trash', 'item', [700]);
 await pause();
 assert.equal(deletionPrompts, 1);
 assert.equal(prefStore.get('extensions.obsidianSync.deletionPolicy'), 'trash');
-assert.ok(!existsSync(join(scopedVault, 'Zotero/Other/Historical other paper.md')));
+assert.ok(!existsSync(join(scopedVault, 'Zotero/Other/2024_未知作者_Historical other paper.md')));
 assert.ok(existsSync(join(scopedVault, '.trash')));
 notifier.notify('delete', 'item', [700]);
 await pause();
@@ -498,12 +499,12 @@ movingItem.getCollections = () => movingMembership;
 items.push(movingItem);
 prefStore.set('extensions.obsidianSync.collectionKeys', JSON.stringify(['CHLD0211', 'DEST0212']));
 await addon.syncAllFromPrefs();
-let movingPath = join(scopedVault, 'Zotero/HierarchyRoot/Child/Moving paper.md');
+let movingPath = join(scopedVault, 'Zotero/HierarchyRoot/Child/2024_未知作者_Moving paper.md');
 writeFileSync(movingPath, readFileSync(movingPath, 'utf8').replace('## 我的笔记', '## 我的笔记\nHandwritten content survives all moves'));
 collections.find(c => c.id === 210).name = 'RenamedRoot';
 notifier.notify('modify', 'collection', [210]);
 await pause();
-let nextPath = join(scopedVault, 'Zotero/RenamedRoot/Child/Moving paper.md');
+let nextPath = join(scopedVault, 'Zotero/RenamedRoot/Child/2024_未知作者_Moving paper.md');
 assert.ok(!existsSync(movingPath));
 assert.ok(!existsSync(join(scopedVault, 'Zotero/HierarchyRoot')));
 assert.ok(readFileSync(nextPath, 'utf8').includes('Handwritten content survives all moves'));
@@ -513,24 +514,67 @@ collections.find(c => c.id === 211).parentID = 212;
 notifier.notify('modify', 'collection', [211]);
 await pause();
 movingPath = nextPath;
-nextPath = join(scopedVault, 'Zotero/Destination/Child/Moving paper.md');
+nextPath = join(scopedVault, 'Zotero/Destination/Child/2024_未知作者_Moving paper.md');
 assert.ok(!existsSync(movingPath));
 assert.equal(readFileSync(join(dirname(movingPath), 'manual.md'), 'utf8'), 'Unmanaged manual note');
 assert.ok(readFileSync(nextPath, 'utf8').includes('Handwritten content survives all moves'));
 // Moving the literature item itself uses the same pipeline; do not overwrite collisions.
-writeFileSync(join(scopedVault, 'Zotero/Destination/Moving paper.md'), 'Existing unrelated note');
+writeFileSync(join(scopedVault, 'Zotero/Destination/2024_未知作者_Moving paper.md'), 'Existing unrelated note');
 movingMembership = [212];
 notifier.notify('remove', 'collection-item', ['211-810']);
 notifier.notify('add', 'collection-item', ['212-810']);
 await pause();
 assert.ok(!existsSync(nextPath));
-const movedNote = join(scopedVault, 'Zotero/Destination/Moving paper (MOVE0001).md');
+const movedNote = join(scopedVault, 'Zotero/Destination/2024_未知作者_Moving paper (MOVE0001).md');
 assert.ok(readFileSync(movedNote, 'utf8').includes('Handwritten content survives all moves'));
-assert.equal(readFileSync(join(scopedVault, 'Zotero/Destination/Moving paper.md'), 'utf8'), 'Existing unrelated note');
-assert.equal(JSON.parse(readFileSync(join(dataDir, 'zotero-obsidian-sync/state.json'), 'utf8')).libraries['1'].items.MOVE0001.notePath, 'Zotero/Destination/Moving paper (MOVE0001).md');
+assert.equal(readFileSync(join(scopedVault, 'Zotero/Destination/2024_未知作者_Moving paper.md'), 'utf8'), 'Existing unrelated note');
+assert.equal(JSON.parse(readFileSync(join(dataDir, 'zotero-obsidian-sync/state.json'), 'utf8')).libraries['1'].items.MOVE0001.notePath, 'Zotero/Destination/2024_未知作者_Moving paper (MOVE0001).md');
 const againMoved = await addon.syncAllFromPrefs();
 assert.equal(againMoved.errors.length, 0);
 assert.equal(againMoved.updated, 0);
+// Legacy title-only filenames migrate without losing handwriting, even with a collision.
+const oldName = join(scopedVault, 'Zotero/Destination/Old title.md');
+renameSync(movedNote, oldName);
+const oldState = addon.state.getItem(1, 'MOVE0001');
+addon.state.upsertItem(1, 'MOVE0001', {...oldState, notePath:'Zotero/Destination/Old title.md', filenameBase:undefined});
+const renamed = await addon.syncAllFromPrefs();
+assert.equal(renamed.errors.length, 0);
+assert.ok(!existsSync(oldName));
+assert.ok(readFileSync(movedNote, 'utf8').includes('Handwritten content survives all moves'));
+// Metadata corrections rename the tracked file and update the journal property.
+movingItem.getField = f => ({title:'Revised / title', date:'2025', publicationTitle:'Nature'}[f] ?? '');
+const corrected = await addon.syncAllFromPrefs();
+assert.equal(corrected.errors.length, 0);
+const correctedPath = join(scopedVault, 'Zotero/Destination/2025_未知作者_Revised title.md');
+assert.ok(!existsSync(movedNote));
+assert.ok(readFileSync(correctedPath, 'utf8').includes('Handwritten content survives all moves'));
+assert.equal(parse(readFileSync(correctedPath, 'utf8').split('---')[1]).journal, 'Nature');
+assert.equal((await addon.syncAllFromPrefs()).updated, 0);
 console.log('✅ collection rename/move, item move, hierarchy, collisions and handwritten-content tests passed');
+// Backfilled authors update both citation labels and filenames through item notifications.
+movingItem.getAttachments = () => [500];
+annotations = [{key:'BACK0001', annotationType:'highlight', annotationText:'Author update test', annotationColor:'#ffd400', annotationPageLabel:'118', annotationPosition:'{"pageIndex":1}'}];
+await addon.syncAllFromPrefs();
+assert.ok(readFileSync(correctedPath, 'utf8').includes('[Revised / title, 2025, p118]'));
+movingItem.getCreators = () => [{lastName:'Miner',creatorType:'author'}, {lastName:'Smith',creatorType:'author'}];
+notifier.notify('modify', 'item', [810]);
+await pause();
+const authoredPath = join(scopedVault, 'Zotero/Destination/2025_Miner_Revised title.md');
+const authoredNote = readFileSync(authoredPath, 'utf8');
+assert.ok(!existsSync(correctedPath));
+assert.ok(authoredNote.includes('[Miner et al., 2025, p118]'));
+assert.ok(!authoredNote.includes('[Revised / title, 2025, p118]'));
+assert.ok(authoredNote.includes('zotero://open-pdf/library/items/PDF00001?page=2&annotation=BACK0001'));
+assert.ok(authoredNote.includes('Handwritten content survives all moves'));
+console.log('✅ author backfill automatically updates citation and filename, preserving PDF location and handwriting');
+// Journal metrics are reread on each sync without changing note identity or handwriting.
+writeFileSync(join(dataDir, 'zoterostyle.json'), JSON.stringify({Nature:{rank:{sciif:'5.8', sci:'Q1'}}}));
+await addon.syncAllFromPrefs();
+assert.equal(parse(readFileSync(authoredPath, 'utf8').split('---')[1]).journal, 'Nature · IF 5.8 · SCI Q1');
+writeFileSync(join(dataDir, 'zoterostyle.json'), JSON.stringify({Nature:{rank:{sciif:'6.0', sci:'Q2'}}}));
+await addon.syncAllFromPrefs();
+assert.equal(parse(readFileSync(authoredPath, 'utf8').split('---')[1]).journal, 'Nature · IF 6.0 · SCI Q2');
+assert.ok(readFileSync(authoredPath, 'utf8').includes('Handwritten content survives all moves'));
+console.log('✅ journal metrics update on synchronization while preserving handwriting');
 await addon.destroy(4);
 console.log('✅ automatic import, annotation add/edit/delete, personal text and pause tests passed');
