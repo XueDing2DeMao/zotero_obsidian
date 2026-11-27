@@ -1,5 +1,5 @@
 import { recognizeImages, recognitionFailure } from './annotationVision';
-import { chooseAnnotationImage } from './imageInput';
+import { captureAnnotationImages } from './captureAnnotation';
 import { getVisionSettings, validateVisionSettings } from './settings';
 import { ensureDir } from '../vault/fs';
 
@@ -11,34 +11,54 @@ export function appendRecognition(comment: string, markdown: string): string {
 export class ReaderRecognitionAction {
   private active = new Map<string, Promise<void>>();
   private stopped = false;
-  constructor(private onSaved: (parent: any) => Promise<string>) {}
+  private buttons = new Set<HTMLButtonElement>();
+  constructor(private onSaved: (parent: any) => Promise<string>,
+    private capture = captureAnnotationImages) {}
   private handler = (event: any) => {
-    const ids = event.params?.ids;
-    if (!Array.isArray(ids) || ids.length !== 1 || event.reader?.type !== 'pdf') return;
-    // Copy primitive IDs now; do not retain reader/window wrappers in native menu callbacks.
+    const data = event.params?.annotation;
+    if (this.stopped || !data?.id || event.reader?.type !== 'pdf'
+      || !['highlight', 'underline', 'image'].includes(data.type)) return;
+    // Like Translate for Zotero: use the sidebar annotation ID, not global selection.
     const attachmentID = Number(event.reader.itemID);
-    const annotationKey = String(ids[0]);
-    event.append({
-      label: '选择高亮截图识别 → 写入评论并同步',
-      disabled: this.stopped || this.active.has(`${attachmentID}-${annotationKey}`),
-      // Let the native menu finish closing before opening a picker/progress window.
-      onCommand: () => { setTimeout(() => { void this.run(attachmentID, annotationKey).catch(() => {}); }, 0); },
+    const annotationKey = String(data.id);
+    const button: HTMLButtonElement = event.doc.createElement('button');
+    button.type = 'button';
+    button.className = 'icon zos-recognize-annotation';
+    button.textContent = '𝑥₂';
+    button.title = '识别公式与上下标 → 写入评论并同步';
+    button.setAttribute('aria-label', button.title);
+    button.style.cssText = 'font-size:14px;min-width:24px;cursor:pointer;';
+    button.disabled = this.active.has(`${attachmentID}-${annotationKey}`);
+    button.dataset.recognitionID = `${attachmentID}-${annotationKey}`;
+    button.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      void this.run(attachmentID, annotationKey).catch(() => {});
     });
+    for (const old of this.buttons) if (!old.isConnected) this.buttons.delete(old);
+    this.buttons.add(button);
+    event.append(button);
   };
   start(pluginID: string): void {
     this.stopped = false;
-    (Zotero as any).Reader?.registerEventListener('createAnnotationContextMenu', this.handler, pluginID);
+    (Zotero as any).Reader?.registerEventListener('renderSidebarAnnotationHeader', this.handler, pluginID);
   }
   async stop(): Promise<void> {
     this.stopped = true;
-    (Zotero as any).Reader?.unregisterEventListener('createAnnotationContextMenu', this.handler);
+    (Zotero as any).Reader?.unregisterEventListener('renderSidebarAnnotationHeader', this.handler);
+    for (const button of this.buttons) button.remove();
+    this.buttons.clear();
     await Promise.allSettled(this.active.values());
   }
   run(attachmentID: number, annotationKey: string): Promise<void> {
     const id = `${attachmentID}-${annotationKey}`;
     if (this.stopped) return Promise.resolve();
     if (this.active.has(id)) return this.active.get(id)!;
-    const work = this.recognize(attachmentID, annotationKey).finally(() => this.active.delete(id));
+    for (const button of this.buttons) if (button.dataset.recognitionID === id) button.disabled = true;
+    const work = this.recognize(attachmentID, annotationKey).finally(() => {
+      this.active.delete(id);
+      for (const button of this.buttons) if (button.dataset.recognitionID === id) button.disabled = false;
+    });
     this.active.set(id, work);
     return work;
   }
@@ -59,13 +79,14 @@ export class ReaderRecognitionAction {
       }
       const position = annotation.annotationPosition;
       const originalText = annotation.annotationText;
-      stage = '截图选择';
-      const image = await chooseAnnotationImage();
-      if (!image || this.stopped) return;
-      pw.changeHeadline('正在识别所选高亮截图…');
+      stage = 'PDF 截图';
+      pw.changeHeadline('正在读取当前高亮区域…');
       pw.show();
+      const images = await this.capture(attachment, position);
+      if (this.stopped) return;
+      pw.changeHeadline('正在识别公式与上下标…');
       stage = '模型识别';
-      const markdown = await recognizeImages([image], String(originalText || ''), settings);
+      const markdown = await recognizeImages(images, String(originalText || ''), settings);
       if (this.stopped) return;
       if (annotation.deleted || !annotation.isEditable?.()
         || annotation.annotationPosition !== position || annotation.annotationText !== originalText) {
@@ -98,7 +119,7 @@ export class ReaderRecognitionAction {
     } catch (error: any) {
       pw.show();
       pw.changeHeadline(saved ? '评论已保存，Obsidian 尚未同步' : '当前高亮识别失败，原评论未修改');
-      const detail = stage === '配置检查' || /^(请选择|截图|识别期间)/.test(error?.message || '')
+      const detail = stage === '配置检查' || /^(请选择|截图|识别期间|PDF 文件|PDF 已加密|PDF 区域|PDF 处理|PDF 截图)/.test(error?.message || '')
         ? String(error?.message || '配置不可用') : recognitionFailure(stage, error);
       pw.addDescription(detail);
     } finally {

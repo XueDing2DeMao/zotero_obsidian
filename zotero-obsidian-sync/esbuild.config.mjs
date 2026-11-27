@@ -21,4 +21,12 @@ await build({
 for (const f of ['manifest.json', 'bootstrap.js', 'prefs.js', 'preferences.xhtml']) {
   cpSync(f, `build/${f}`);
 }
+cpSync('content/pdf-capture', 'build/content/pdf-capture', { recursive: true });
+for (const file of ['pdf.mjs', 'pdf.worker.mjs']) {
+  cpSync(`node_modules/pdfjs-dist/build/${file}`, `build/content/pdf-capture/${file}`);
+}
+for (const dir of ['cmaps', 'standard_fonts']) {
+  cpSync(`node_modules/pdfjs-dist/${dir}`, `build/content/pdf-capture/${dir}`, { recursive: true });
+}
+cpSync('node_modules/pdfjs-dist/LICENSE', 'build/content/pdf-capture/PDFJS-LICENSE');
 console.log('build/ ready — zip it with: npm run xpi');

@@ -19,7 +19,7 @@ try {
   globalThis.IOUtils = { stat: async () => ({size:8}), read: async () => new Uint8Array([137,80,78,71,13,10,26,10]), makeDirectory: p => fs.mkdir(p,{recursive:true}), writeUTF8: (p,v) => fs.writeFile(p,v) };
   globalThis.Zotero = {
     DataDirectory: {dir}, Prefs:{get: key => prefs[key.split('.').at(-1)]},
-    Reader: {registerEventListener: (type,h) => {assert.equal(type,'createAnnotationContextMenu');handler=h;}, unregisterEventListener: (type,h) => assert.equal(h,handler)},
+    Reader: {registerEventListener: (type,h) => {assert.equal(type,'renderSidebarAnnotationHeader');handler=h;}, unregisterEventListener: (type,h) => assert.equal(h,handler)},
     Items: { getAsync: async ids => ids.map(id => id===11?attachment:parent), getByLibraryAndKeyAsync: async (_,key) => key===annotation.key?annotation:false },
     getMainWindow: () => ({AbortController,btoa,fetch: async () => {
       calls++; if(hold) await new Promise(r=>{release=r;});
@@ -41,17 +41,21 @@ try {
   IOUtils.read = async () => new Uint8Array([37,80,68,70]);
   await assert.rejects(chooseAnnotationImage(), /PNG 或 JPEG/);
   IOUtils.read = savedRead;
-  const action = new ReaderRecognitionAction(async p => {assert.equal(p,parent);assert.match(annotation.annotationComment,/\$M_6C\$/);assert.ok(saves>0);syncs++;return '已同步';});
+  const action = new ReaderRecognitionAction(async p => {assert.equal(p,parent);assert.match(annotation.annotationComment,/\$M_6C\$/);assert.ok(saves>0);syncs++;return '已同步';}, async (a, position) => {assert.equal(a,attachment);assert.equal(position,annotation.annotationPosition);if(cancel) throw new Error('PDF 区域渲染失败');return ['data:image/png;base64,test'];});
   action.start('plugin');
   let menu;
-  handler({params:{ids:['ANNO0001']},reader:{itemID:11,type:'pdf'},append:m=>menu=m});
-  assert.match(menu.label,/写入评论并同步/);
+  const doc = {createElement: () => ({dataset:{},style:{},isConnected:true,setAttribute(){},addEventListener(t,h){this[t]=h;},remove(){this.isConnected=false;}})};
+  handler({doc,params:{annotation:{id:'ANNO0001',type:'highlight'}},reader:{itemID:11,type:'pdf'},append:m=>menu=m});
+  assert.match(menu.title,/写入评论并同步/);
+  assert.equal(menu.textContent,'𝑥₂');
   assert.equal(calls,0,'rendering menu never calls API');
   let added=false;
-  handler({params:{ids:['A','B']},reader:{itemID:11,type:'pdf'},append:()=>added=true});assert.equal(added,false);
+  handler({doc,params:{annotation:{id:'A',type:'note'}},reader:{itemID:11,type:'pdf'},append:()=>added=true});assert.equal(added,false);
   cancel=true; await action.run(11,'ANNO0001'); assert.equal(calls,0); assert.equal(saves,0);
   cancel=false;
+  menu.click({preventDefault(){},stopPropagation(){}});
   await action.run(11,'ANNO0001');
+  assert.equal(menu.disabled,false);
   assert.equal(saves,1); assert.equal(syncs,1);
   assert.ok(annotation.annotationComment.startsWith('我的原评论\n\n'));
   assert.equal(annotation.annotationText,'M6C','original highlight unchanged');
@@ -66,12 +70,13 @@ try {
   fail=false;hold=true;
   const task=action.run(11,'ANNO0001');
   await new Promise(r=>setImmediate(r));
+  assert.equal(menu.disabled,true);
   const count=calls;
   const duplicate=action.run(11,'ANNO0001');
   annotation.annotationComment='识别期间新增评论';release();await Promise.all([task,duplicate]);
   assert.equal(calls,count);assert.ok(annotation.annotationComment.startsWith('识别期间新增评论'));
   hold=false;annotation.annotationIsExternal=true;
   await action.run(11,'ANNO0001');assert.equal(calls,count,'external read-only annotations are rejected');
-  await action.stop();await action.run(11,'ANNO0001');assert.equal(calls,count);
+  await action.stop();assert.equal(menu.isConnected,false);await action.run(11,'ANNO0001');assert.equal(calls,count);
   console.log('✅ single annotation action, comment preservation, backup, deduplication and Markdown sync passed');
 } finally {await fs.rm(dir,{recursive:true,force:true});}
