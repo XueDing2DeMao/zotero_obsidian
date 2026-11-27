@@ -4,7 +4,7 @@
  * Validates the full sync path: collection tree → folders → notes.
  */
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync, mkdirSync, writeFileSync, rmSync, statSync } from 'node:fs';
+import { readFileSync, existsSync, mkdirSync, writeFileSync, rmSync, statSync, readdirSync, rmdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, basename, isAbsolute, normalize } from 'node:path';
 import { readFileSync as rf } from 'node:fs';
@@ -25,6 +25,7 @@ globalThis.PathUtils = {
 };
 
 globalThis.IOUtils = {
+  async getChildren(path) { return readdirSync(path).map(name => join(path, name)); },
   async exists(path) {
     return existsSync(path);
   },
@@ -39,14 +40,15 @@ globalThis.IOUtils = {
     if (existsSync(path) && options.ignoreExisting) return;
     mkdirSync(path, { recursive: !!options.createAncestors });
   },
-  async move(src, dest) {
+  async move(src, dest, options = {}) {
+    if (options.noOverwrite && existsSync(dest)) throw new Error('Destination already exists');
     mkdirSync(dirname(dest), { recursive: true });
     const fs = await import('node:fs');
     fs.renameSync(src, dest);
   },
   async remove(path, options = {}) {
     if (!existsSync(path) && options.ignoreAbsent) return;
-    rmSync(path);
+    if (statSync(path).isDirectory()) rmdirSync(path); else rmSync(path);
   },
 };
 
@@ -124,6 +126,8 @@ const items = [
 ];
 
 const prefStore = new Map();
+let notifier;
+const progressWindows = [];
 
 globalThis.Zotero = {
   version: '7.0.0',
@@ -141,11 +145,11 @@ globalThis.Zotero = {
   },
   PreferencePanes: { register: async () => {} },
   Notifier: {
-    registerObserver: () => 'stub-observer',
+    registerObserver: (observer, types) => { assert.ok(types.includes('item-tag')); notifier = observer; return 'stub-observer'; },
     unregisterObserver: () => {},
   },
-  Items: { getAsync: async (ids) => items.filter((i) => ids.includes(i.id)) },
-  Collections: { get: (id) => collections.find((c) => c.id === id), getByLibrary: () => collections },
+  Items: { getAsync: async (ids) => items.filter((i) => ids.includes(i.id)), getByLibraryAndKeyAsync: async (libraryID, key) => items.find(i => i.key === key) || false },
+  Collections: { get: (id) => collections.find((c) => c.id === id), getByLibrary: (_, recursive = false) => recursive ? collections : collections.filter(c => !c.parentID) },
   Libraries: {
     userLibraryID: 1,
     get: () => ({ id: 1, name: 'My Library', type: 'user' }),
@@ -159,7 +163,11 @@ globalThis.Zotero = {
   },
   DataDirectory: { dir: dataDir },
   ProgressWindow: class {
-    show() {} close() {} changeHeadline() {} addDescription() {} startCloseTimer() {}
+    constructor() { this.headlines = []; this.descriptions = []; progressWindows.push(this); }
+    show() {} close() { this.closed = true; }
+    changeHeadline(text) { this.headlines.push(text); }
+    addDescription(text) { this.descriptions.push(text); }
+    startCloseTimer(ms) { this.timeout = ms; }
   },
 };
 
@@ -201,23 +209,54 @@ assert.ok(n1.includes('title: Attention Is All You Need'));
 assert.ok(n1.includes('first_author: Vaswani, Ashish'));
 assert.ok(n1.includes('last_author: Uszkoreit, Jakob'));
 assert.ok(n1.includes('author_count: 3'));
-assert.ok(n1.includes('doi: 10.5555/3295222'));
-assert.ok(n1.includes('key: ABCD1234'));
-assert.ok(n1.includes('collections:'));
-assert.ok(n1.includes('"Zotero/深度学习/Transformer"'));
-assert.ok(n1.includes('%% BEGIN zotero-meta %%'));
-assert.ok(n1.includes('%% BEGIN zotero-annotations %%'));
+assert.ok(n1.includes('doi: https://doi.org/10.5555/3295222'));
+assert.ok(n1.includes('zos:item:ABCD1234'));
+assert.ok(n1.includes('分类:'));
+assert.ok(n1.includes('Zotero/深度学习/Transformer'));
+assert.ok(!n1.includes('%%'));
+assert.ok(!n1.includes('zotero:'));
+assert.ok(existsSync(join(vault, '.obsidian/snippets/zotero-tag-pills.css')));
+assert.ok(existsSync(join(vault, '.obsidian/snippets/zotero-sync-markers.css')));
+assert.ok(JSON.parse(readFileSync(join(vault, '.obsidian/appearance.json'), 'utf8')).enabledCssSnippets.includes('zotero-sync-markers'));
+assert.ok(JSON.parse(readFileSync(join(vault, '.obsidian/appearance.json'), 'utf8')).enabledCssSnippets.includes('zotero-tag-pills'));
+assert.ok(n1.includes('<!-- zos:annotations:start -->'));
 assert.ok(n1.includes('## 我的笔记'));
 
 const n2 = readFileSync(join(vault, expected[2]), 'utf-8');
-assert.ok(n2.includes('key: EFGH5678'));
+assert.ok(n2.includes('zos:item:EFGH5678'));
 assert.ok(n2.includes('first_author: OpenAI'));
 assert.ok(n2.includes('last_author: OpenAI'));
 assert.ok(n2.includes('author_count: 1'));
 
 // collision fallback carries the item key
 const n2b = readFileSync(join(vault, expected[1]), 'utf-8');
-assert.ok(n2b.includes('key: MNOP3456'));
+assert.ok(n2b.includes('zos:item:MNOP3456'));
+
+// Migrate an existing legacy note in place, with an immutable original backup.
+const legacyNote = n1.replace('---\n', '---\nzotero:\n  key: ABCD1234\n阅读进度: 精读中\n')
+  .replace('<!-- zos:item:ABCD1234 -->', '%% BEGIN zotero-meta %%\n> [!info] 文献信息\n%% END zotero-meta %%')
+  .replace('<!-- zos:annotations:start -->', '%% BEGIN zotero-annotations %%')
+  .replace('<!-- zos:annotations:end -->', '%% END zotero-annotations %%')
+  .replace('## 我的笔记', '## 我的笔记\nOriginal legacy handwriting');
+writeFileSync(join(vault, expected[0]), legacyNote);
+const migrationReport = await addon.syncAll({ vaultPath: vault, rootFolder: 'Zotero', unfiledFolder: '未分类', truncateTitle: 120 }, false);
+assert.equal(migrationReport.updated, 1);
+assert.equal(migrationReport.errors.length, 0);
+const migratedNote = readFileSync(join(vault, expected[0]), 'utf8');
+assert.ok(migratedNote.includes('Original legacy handwriting'));
+assert.ok(migratedNote.includes('阅读进度: 精读中'));
+assert.ok(!migratedNote.includes('%%'));
+assert.ok(!migratedNote.includes('文献信息'));
+assert.ok(!migratedNote.includes('zotero:'));
+assert.equal(readFileSync(join(vault, '.zotero-obsidian-sync/template-v2-backups/1-ABCD1234.md'), 'utf8'), legacyNote);
+// A damaged identity must not silently create a replacement or overwrite handwriting.
+const damaged = migratedNote.replace('<!-- zos:item:ABCD1234 -->', '');
+writeFileSync(join(vault, expected[0]), damaged);
+const damagedReport = await addon.syncAll({ vaultPath: vault, rootFolder: 'Zotero', unfiledFolder: '未分类', truncateTitle: 120 }, false);
+assert.equal(damagedReport.errors.length, 1);
+assert.equal(readFileSync(join(vault, expected[0]), 'utf8'), damaged);
+writeFileSync(join(vault, expected[0]), migratedNote);
+
 
 // second run is idempotent (no updates)
 const report2 = await addon.syncAll(
@@ -240,3 +279,258 @@ assert.equal(state.libraries['1'].items.IJKL9012.notePath, expected[3]);
 
 console.log('✅ smoke test passed');
 console.log(`   vault: ${vault}`);
+
+// Scoped sync includes descendants, excludes unrelated items/folders, and
+// never falls back to a full-library sync when the collection is ambiguous.
+collections[0].name = 'Obsidian 测试';
+collections.push({ id: 99, key: 'OTHER001', name: 'Other', parentID: false, libraryID: 1, version: 1 });
+const originalCollections = items[0].getCollections;
+items[0].getCollections = () => [...originalCollections(), 99];
+const scopedVault = join(work, 'scoped-vault');
+const scopedPrefs = { vaultPath: scopedVault, rootFolder: 'Zotero', unfiledFolder: '未分类', truncateTitle: 120 };
+let searchConditions;
+Zotero.Search = class {
+  conditions = [];
+  addCondition(...args) { this.conditions.push(args); }
+  async search() { searchConditions = this.conditions; return items.map(i => i.id); }
+};
+// Parent and child selections are independent; retain full hierarchy for a child alone.
+const parentOnlyVault = join(work, 'parent-only');
+const parentReport = await addon.syncAll({ ...scopedPrefs, vaultPath: parentOnlyVault }, false, ['COLL0001']);
+assert.equal(parentReport.total, 1);
+assert.ok(existsSync(join(parentOnlyVault, 'Zotero/Obsidian 测试/Attention Is All You Need.md')));
+assert.ok(!existsSync(join(parentOnlyVault, 'Zotero/Obsidian 测试/Transformer')));
+const childOnlyVault = join(work, 'child-only');
+const childReport = await addon.syncAll({ ...scopedPrefs, vaultPath: childOnlyVault }, false, ['COLL0002']);
+assert.equal(childReport.total, 2);
+assert.ok(existsSync(join(childOnlyVault, 'Zotero/Obsidian 测试/Transformer/Attention Is All You Need.md')));
+assert.ok(!existsSync(join(childOnlyVault, 'Zotero/Transformer')));
+assert.ok(!existsSync(join(childOnlyVault, 'Zotero/Obsidian 测试/Attention Is All You Need.md')));
+const scopedReport = await addon.syncAll(scopedPrefs, false, ['COLL0001', 'COLL0002']);
+assert.equal(scopedReport.total, 3);
+assert.equal(scopedReport.created, 3);
+assert.equal(scopedReport.errors.length, 0);
+assert.ok(searchConditions.some(c => c[0] === 'collection' && c[2] === 'COLL0002'));
+assert.ok(!searchConditions.some(c => c[0] === 'recursive' && c[1] === 'true'));
+assert.ok(existsSync(join(scopedVault, 'Zotero/Obsidian 测试/Transformer/Attention Is All You Need.md')));
+assert.ok(!existsSync(join(scopedVault, 'Zotero/Other')));
+assert.ok(!existsSync(join(scopedVault, 'Zotero/未分类')));
+const scopedAgain = await addon.syncAll(scopedPrefs, false, ['COLL0001', 'COLL0002']);
+assert.equal(scopedAgain.unchanged, 3);
+const absentVault = join(work, 'must-not-be-created');
+await assert.rejects(addon.syncAll({ ...scopedPrefs, vaultPath: absentVault }, false, ['MISSING1']), /所选分类已不存在/);
+assert.ok(!existsSync(absentVault));
+collections.push({ id: 100, key: 'DUPL0001', name: 'Obsidian 测试', parentID: false, libraryID: 1, version: 1 });
+assert.equal((await addon.syncAll(scopedPrefs, false, ['COLL0001', 'COLL0002'])).total, 3, 'same names remain distinguishable by key');
+collections.pop();
+collections.push({ id: 101, key: 'EMPTY001', name: 'Empty', parentID: false, libraryID: 1, version: 1 });
+assert.equal((await addon.syncAll(scopedPrefs, false, ['EMPTY001'])).total, 0);
+// Multiple roots and parent/child overlap deduplicate the same items.
+const progress = [];
+const multi = await addon.syncAll(scopedPrefs, false, ['COLL0001', 'COLL0002', 'OTHER001'], p => progress.push(p));
+assert.equal(multi.total, 3);
+assert.equal(progress[0].phase, 'preparing');
+assert.equal(progress.at(-1).phase, 'done');
+assert.equal(progress.at(-1).processed, multi.total);
+assert.deepEqual(progress.filter(p => p.phase === 'syncing').map(p => p.processed), [0, 1, 2, 3]);
+await assert.rejects(addon.syncAll(scopedPrefs, false, []), /请先选择/);
+const emptyProgress = [];
+await addon.syncAll(scopedPrefs, false, ['EMPTY001'], p => emptyProgress.push(p));
+assert.equal(emptyProgress.at(-1).phase, 'done');
+assert.equal(emptyProgress.at(-1).total, 0);
+console.log('✅ configurable scope, overlap, history and progress tests passed');
+
+// Real notification -> debounce -> scoped reconciliation -> annotation export.
+prefStore.set('extensions.obsidianSync.vaultPath', scopedVault);
+prefStore.set('extensions.obsidianSync.collectionKeys', JSON.stringify(['COLL0001', 'COLL0002']));
+let annotationTags = [{ tag: '待引用' }, { tag: '方法创新' }, { tag: 'two words' }];
+let annotations = [{ getTags: () => annotationTags, key: 'ANNO0001', annotationType: 'highlight', annotationText: 'First highlight', annotationComment: 'My comment', annotationColor: '#FFD400', annotationPageLabel: '2', annotationPosition: '{"pageIndex":1}', annotationSortIndex: '00001' }];
+const attachment = { id: 500, key: 'PDF00001', isFileAttachment: () => true, getAnnotations: () => annotations };
+items[0].getAttachments = () => [500];
+const originalGet = Zotero.Items.getAsync;
+Zotero.Items.getAsync = async ids => [...await originalGet(ids), ...(ids.includes(500) ? [attachment] : [])];
+const noteFile = join(scopedVault, 'Zotero/Obsidian 测试/Transformer/Attention Is All You Need.md');
+writeFileSync(noteFile, readFileSync(noteFile, 'utf8').replace('## 我的笔记', '## 我的笔记\nKeep my personal text'));
+const pause = () => new Promise(resolve => setTimeout(resolve, 1800));
+notifier.notify('add', 'item', [500]);
+notifier.notify('modify', 'item', [501]);
+await pause();
+let annotated = readFileSync(noteFile, 'utf8');
+assert.ok(annotated.includes('First highlight'));
+assert.ok(annotated.includes('评论：My comment'));
+assert.ok(annotated.includes('### 创新点'));
+assert.ok(annotated.includes('background-color: #FFD400;'));
+assert.ok(annotated.includes('border-left: 4px solid #FFD400;'));
+assert.ok(annotated.includes('**标签**： #待引用 · #方法创新'));
+assert.ok(annotated.includes('class="tag"'));
+assert.ok(annotated.includes('>#two words</a>'));
+assert.ok(annotated.includes('obsidian://search?query='));
+assert.ok(annotated.includes('page=2&annotation=ANNO0001'));
+assert.ok(annotated.includes('Keep my personal text'));
+annotations[0].annotationComment = 'Edited comment';
+notifier.notify('modify', 'item', [501]);
+await pause();
+annotated = readFileSync(noteFile, 'utf8');
+assert.ok(annotated.includes('Edited comment'));
+assert.ok(!annotated.includes('My comment'));
+annotationTags = [{ tag: '已引用' }];
+notifier.notify('modify', 'item-tag', ['501-1']);
+await pause();
+annotated = readFileSync(noteFile, 'utf8');
+assert.ok(annotated.includes('#已引用'));
+assert.ok(!annotated.includes('#待引用'));
+prefStore.set('extensions.obsidianSync.annotationCategories', JSON.stringify({ '#ffd400': '研究贡献', '#ff6666': '局限性' }));
+// The settings save button schedules this same observer (tested in prefsPane.mjs).
+addon.events.schedule();
+await pause();
+annotated = readFileSync(noteFile, 'utf8');
+assert.ok(annotated.includes('### 研究贡献'));
+assert.ok(!annotated.includes('### 创新点'));
+annotations[0].annotationColor = '#ff6666';
+notifier.notify('modify', 'item', [501]);
+await pause();
+annotated = readFileSync(noteFile, 'utf8');
+assert.ok(annotated.includes('### 局限性'));
+assert.ok(!annotated.includes('### 研究贡献'));
+annotations[0].annotationColor = '#123456';
+notifier.notify('modify', 'item', [501]);
+await pause();
+assert.ok(readFileSync(noteFile, 'utf8').includes('### 未分类'));
+annotations.push({ key: 'TEXT0001', annotationType: 'text', annotationComment: 'First free text\nSecond line <example>', annotationColor: '#2ea8e5', annotationPageLabel: '3', annotationPosition: '{"pageIndex":2}', annotationSortIndex: '00002', getTags: () => [{ tag: '文字注释' }] });
+notifier.notify('add', 'item', [502]);
+await pause();
+annotated = readFileSync(noteFile, 'utf8');
+const textSection = annotated.split('## 添加文本\n')[1];
+assert.ok(textSection.includes('First free text<br />Second line &lt;example&gt;'));
+assert.ok(textSection.includes('color: #2ea8e5;'));
+assert.ok(textSection.includes('#文字注释'));
+assert.ok(textSection.includes('page=3&annotation=TEXT0001'));
+assert.ok(!annotated.split('## 添加文本\n')[0].includes('First free text'));
+annotations[1].annotationComment = 'Updated free text';
+annotations[1].annotationColor = '#ff6666';
+notifier.notify('modify', 'item', [502]);
+await pause();
+annotated = readFileSync(noteFile, 'utf8');
+assert.ok(annotated.includes('Updated free text'));
+assert.ok(annotated.includes('color: #ff6666;'));
+assert.ok(!annotated.includes('First free text'));
+assert.ok(annotated.includes('Keep my personal text'));
+annotations = [];
+notifier.notify('delete', 'item', [501]);
+await pause();
+annotated = readFileSync(noteFile, 'utf8');
+assert.ok(!annotated.includes('First highlight'));
+assert.ok(!annotated.includes('Updated free text'));
+assert.ok(!annotated.includes('## 添加文本\n'));
+assert.ok(annotated.includes('Keep my personal text'));
+const added = makeItem('NEW00001', 600, { title: 'New import' }, [], [11], 1);
+items.push(added);
+notifier.notify('add', 'collection-item', ['11-600']);
+await pause();
+assert.ok(existsSync(join(scopedVault, 'Zotero/Obsidian 测试/New import.md')));
+prefStore.set('extensions.obsidianSync.autoSync', false);
+items.push(makeItem('NEW00002', 601, { title: 'Paused import' }, [], [11], 1));
+notifier.notify('add', 'item', [601]);
+await pause();
+assert.ok(!existsSync(join(scopedVault, 'Zotero/Obsidian 测试/Paused import.md')));
+// Changing the selected scope changes both historical and automatic sync.
+prefStore.set('extensions.obsidianSync.autoSync', true);
+prefStore.set('extensions.obsidianSync.collectionKeys', JSON.stringify(['OTHER001']));
+items.push(makeItem('OLD00001', 700, { title: 'Historical other paper' }, [], [99], 1));
+const historical = await addon.syncAllFromPrefs();
+assert.equal(historical.total, 2);
+assert.ok(existsSync(join(scopedVault, 'Zotero/Other/Historical other paper.md')));
+items.push(makeItem('NEW00003', 701, { title: 'Automatic other paper' }, [], [99], 1));
+notifier.notify('add', 'collection-item', ['99-701']);
+await pause();
+assert.ok(existsSync(join(scopedVault, 'Zotero/Other/Automatic other paper.md')));
+assert.ok(!existsSync(join(scopedVault, 'Zotero/Obsidian 测试/Paused import.md')));
+assert.ok(progressWindows.some(w => w.closed && w.headlines.some(h => /同步进度.*100%/.test(h))));
+assert.ok(progressWindows.some(w => w.headlines.includes('Obsidian 同步完成') && w.timeout === 6000));
+const oldAttachments = items[0].getAttachments;
+items[0].getAttachments = () => { throw new Error('Simulated annotation read failure'); };
+const failedProgress = [];
+const partial = await addon.syncAll(scopedPrefs, true, ['OTHER001'], p => failedProgress.push(p));
+assert.equal(partial.errors.length, 1);
+assert.equal(failedProgress.at(-1).processed, partial.total);
+assert.equal(failedProgress.at(-1).phase, 'done');
+assert.ok(progressWindows.some(w => w.headlines.includes('Obsidian 同步完成（有失败项）') && w.descriptions.some(d => d.includes('Simulated annotation read failure'))));
+items[0].getAttachments = oldAttachments;
+// Deleting a synced top-level item prompts once and moves its complete note.
+let deletionPrompts = 0;
+globalThis.Services = { prompt: {
+  BUTTON_POS_0: 1, BUTTON_POS_1: 256, BUTTON_TITLE_IS_STRING: 127, BUTTON_POS_1_DEFAULT: 16777216,
+  confirmEx: (...args) => { deletionPrompts++; args[8].value = true; return 0; },
+} };
+const historyNotePath = join(scopedVault, 'Zotero/Other/Historical other paper.md');
+writeFileSync(historyNotePath, readFileSync(historyNotePath, 'utf8').replace('## 我的笔记', '## 我的笔记\nOriginal handwritten content to restore'));
+items.find(i => i.key === 'OLD00001').deleted = true;
+notifier.notify('trash', 'item', [700]);
+await pause();
+assert.equal(deletionPrompts, 1);
+assert.equal(prefStore.get('extensions.obsidianSync.deletionPolicy'), 'trash');
+assert.ok(!existsSync(join(scopedVault, 'Zotero/Other/Historical other paper.md')));
+assert.ok(existsSync(join(scopedVault, '.trash')));
+notifier.notify('delete', 'item', [700]);
+await pause();
+assert.equal(deletionPrompts, 1, 'trash then permanent delete must not prompt twice');
+const deletedState = JSON.parse(readFileSync(join(dataDir, 'zotero-obsidian-sync', 'state.json'), 'utf8'));
+assert.ok(deletedState.libraries['1'].items.OLD00001.trashPath.startsWith('.trash/'));
+await addon.state.load(); // Restore uses persisted backup metadata, including after restart.
+items.find(i => i.key === 'OLD00001').deleted = false;
+notifier.notify('modify', 'item', [700]);
+await pause();
+assert.ok(existsSync(historyNotePath));
+assert.ok(readFileSync(historyNotePath, 'utf8').includes('Original handwritten content to restore'));
+assert.ok(progressWindows.some(w => w.headlines.includes('Obsidian 原笔记已恢复')));
+notifier.notify('restore', 'item', [700]);
+await pause();
+assert.ok(readFileSync(historyNotePath, 'utf8').includes('Original handwritten content to restore'));
+// Collection rename/move and item reassignment relocate the complete original note.
+collections.push(
+  { id: 210, key: 'ROOT0210', name: 'HierarchyRoot', parentID: false, libraryID: 1, version: 1 },
+  { id: 211, key: 'CHLD0211', name: 'Child', parentID: 210, libraryID: 1, version: 1 },
+  { id: 212, key: 'DEST0212', name: 'Destination', parentID: false, libraryID: 1, version: 1 },
+);
+let movingMembership = [211];
+const movingItem = makeItem('MOVE0001', 810, { title: 'Moving paper' }, [], [211], 1);
+movingItem.getCollections = () => movingMembership;
+items.push(movingItem);
+prefStore.set('extensions.obsidianSync.collectionKeys', JSON.stringify(['CHLD0211', 'DEST0212']));
+await addon.syncAllFromPrefs();
+let movingPath = join(scopedVault, 'Zotero/HierarchyRoot/Child/Moving paper.md');
+writeFileSync(movingPath, readFileSync(movingPath, 'utf8').replace('## 我的笔记', '## 我的笔记\nHandwritten content survives all moves'));
+collections.find(c => c.id === 210).name = 'RenamedRoot';
+notifier.notify('modify', 'collection', [210]);
+await pause();
+let nextPath = join(scopedVault, 'Zotero/RenamedRoot/Child/Moving paper.md');
+assert.ok(!existsSync(movingPath));
+assert.ok(!existsSync(join(scopedVault, 'Zotero/HierarchyRoot')));
+assert.ok(readFileSync(nextPath, 'utf8').includes('Handwritten content survives all moves'));
+// A separate user file must be left untouched when the collection moves.
+writeFileSync(join(dirname(nextPath), 'manual.md'), 'Unmanaged manual note');
+collections.find(c => c.id === 211).parentID = 212;
+notifier.notify('modify', 'collection', [211]);
+await pause();
+movingPath = nextPath;
+nextPath = join(scopedVault, 'Zotero/Destination/Child/Moving paper.md');
+assert.ok(!existsSync(movingPath));
+assert.equal(readFileSync(join(dirname(movingPath), 'manual.md'), 'utf8'), 'Unmanaged manual note');
+assert.ok(readFileSync(nextPath, 'utf8').includes('Handwritten content survives all moves'));
+// Moving the literature item itself uses the same pipeline; do not overwrite collisions.
+writeFileSync(join(scopedVault, 'Zotero/Destination/Moving paper.md'), 'Existing unrelated note');
+movingMembership = [212];
+notifier.notify('remove', 'collection-item', ['211-810']);
+notifier.notify('add', 'collection-item', ['212-810']);
+await pause();
+assert.ok(!existsSync(nextPath));
+const movedNote = join(scopedVault, 'Zotero/Destination/Moving paper (MOVE0001).md');
+assert.ok(readFileSync(movedNote, 'utf8').includes('Handwritten content survives all moves'));
+assert.equal(readFileSync(join(scopedVault, 'Zotero/Destination/Moving paper.md'), 'utf8'), 'Existing unrelated note');
+assert.equal(JSON.parse(readFileSync(join(dataDir, 'zotero-obsidian-sync/state.json'), 'utf8')).libraries['1'].items.MOVE0001.notePath, 'Zotero/Destination/Moving paper (MOVE0001).md');
+const againMoved = await addon.syncAllFromPrefs();
+assert.equal(againMoved.errors.length, 0);
+assert.equal(againMoved.updated, 0);
+console.log('✅ collection rename/move, item move, hierarchy, collisions and handwritten-content tests passed');
+await addon.destroy(4);
+console.log('✅ automatic import, annotation add/edit/delete, personal text and pause tests passed');

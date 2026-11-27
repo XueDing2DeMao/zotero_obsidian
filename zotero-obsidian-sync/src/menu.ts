@@ -11,7 +11,7 @@ export function addToolsMenuItem(window: any, onSyncAll: () => void): void {
 
   const item = doc.createXULElement('menuitem');
   item.id = MENU_ITEM_ID;
-  item.setAttribute('label', '同步全部文献到 Obsidian');
+  item.setAttribute('label', '同步所选分类到 Obsidian（含历史文献）');
   item.addEventListener('command', () => {
     onSyncAll();
   });

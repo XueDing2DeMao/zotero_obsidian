@@ -1,11 +1,14 @@
+import { syncRestoredNotes } from './engine/restorations';
+import { syncDeletedNotes } from './engine/deletions';
+import { getSelectedCollectionKeys } from './syncScope';
 /**
  * Plugin orchestrator — attached to the global `Zotero.ObsidianSync`.
  */
 
-import { PluginPrefs, getPrefs } from './prefsManager';
+import { PluginPrefs, getPrefs, autoSyncEnabled } from './prefsManager';
 import { PrefsPane } from './prefsPane';
 import { EventObserver } from './events';
-import { SyncEngine, SyncReport } from './engine/syncEngine';
+import { SyncEngine, SyncReport, SyncProgress } from './engine/syncEngine';
 import { StateStore } from './state/stateStore';
 import { addToolsMenuItem, removeToolsMenuItem } from './menu';
 
@@ -20,22 +23,34 @@ export class ObsidianSyncAddon {
     onPaneLoad: (window: any) => this.prefsPane.onPaneLoad(window),
   };
   private readonly prefsPane!: PrefsPane;
-  private readonly events = new EventObserver();
+  private readonly events = new EventObserver(() => { void this.autoSync(); }, () => { this.pendingDeletion = true; });
+  private pendingDeletion = false;
+  private stopped = false;
+  private activeRestore: Promise<number> | null = null;
+  private activeDeletion: Promise<number> | null = null;
+  private activeSync: Promise<SyncReport> | null = null;
   private readonly state = new StateStore();
   private readonly engine = new SyncEngine(this.state);
   private ctx: AddonContext | null = null;
   private syncRunning = false;
 
   async init(ctx: AddonContext): Promise<void> {
+    this.stopped = false;
     this.ctx = ctx;
     Zotero.debug(
       `ObsidianSync: init ${ctx.id} v${ctx.version} (Zotero ${Zotero.version})`,
     );
     (this as any).prefsPane = new PrefsPane({
-      onSyncNow: (prefs) => this.syncAll(prefs, false),
+      onCategoriesChanged: () => this.events.schedule(),
+      onSyncNow: (prefs, onProgress) => this.syncAll(prefs, true, getSelectedCollectionKeys(), onProgress),
     });
     await this.state.load();
     this.events.start();
+    // Upgrade existing synced notes through the normal scoped, serialized pipeline.
+    if (autoSyncEnabled() && this.state.libraryIDs.some(id =>
+      Object.values(this.state.library(id).items).some(note => note.status === 'active' && note.templateVersion !== 2))) {
+      this.events.schedule();
+    }
   }
 
   onMainWindowLoad(window: any): void {
@@ -49,38 +64,107 @@ export class ObsidianSyncAddon {
   }
 
   async syncAllFromPrefs(): Promise<SyncReport> {
-    return this.syncAll(getPrefs(), true);
+    return this.syncAll(getPrefs(), true, getSelectedCollectionKeys());
   }
 
-  async syncAll(prefs: PluginPrefs, ui: boolean): Promise<SyncReport> {
+  async syncAll(prefs: PluginPrefs, ui: boolean, collectionKeys?: string[], onProgress?: (progress: SyncProgress) => void): Promise<SyncReport> {
     if (this.syncRunning) {
       throw new Error('已有同步任务正在进行，请稍候。');
     }
     this.syncRunning = true;
+    const progressWindow = ui ? new Zotero.ProgressWindow({ closeOnClick: false }) : null;
+    let lastProgressTime = 0;
     try {
-      const report = await this.engine.syncAll({
+      progressWindow?.changeHeadline('正在准备 Obsidian 同步…');
+      progressWindow?.show();
+      this.activeSync = this.engine.syncAll({
+        collectionKeys,
+        onProgress: progress => {
+          onProgress?.(progress);
+          const now = Date.now();
+          if (progress.phase !== 'syncing' || now - lastProgressTime > 150 || progress.processed === progress.total) {
+            lastProgressTime = now;
+            progressWindow?.changeHeadline(progress.phase === 'preparing'
+              ? '正在查找所选分类的历史文献…'
+              : `同步进度 ${progress.processed}/${progress.total}（${progress.total ? Math.round(progress.processed / progress.total * 100) : 100}%）`);
+          }
+        },
         vaultPath: prefs.vaultPath,
         rootFolder: prefs.rootFolder,
         unfiledFolder: prefs.unfiledFolder,
         truncateTitle: prefs.truncateTitle,
       });
+      const report = await this.activeSync;
       if (ui) this.showReport(report);
       return report;
     } finally {
+      progressWindow?.close();
       this.syncRunning = false;
+      this.activeSync = null;
+    }
+  }
+
+  private async autoSync(): Promise<void> {
+    if (this.stopped || !autoSyncEnabled() || !getPrefs().vaultPath) return;
+    if (this.syncRunning) {
+      this.events.schedule();
+      return;
+    }
+    try {
+      if (this.pendingDeletion) {
+        this.pendingDeletion = false;
+        this.syncRunning = true;
+        try {
+          this.activeDeletion = syncDeletedNotes(this.state, getPrefs().vaultPath);
+          const moved = await this.activeDeletion;
+          if (moved) {
+            const pw = new Zotero.ProgressWindow({ closeOnClick: true });
+            pw.changeHeadline('Obsidian 笔记已移入 .trash');
+            pw.addDescription(`已移动 ${moved} 篇笔记，可从 Vault 的 .trash 文件夹恢复。`);
+            pw.show();
+            pw.startCloseTimer(6000);
+          }
+        } finally {
+          this.activeDeletion = null;
+          this.syncRunning = false;
+        }
+      }
+      if (this.stopped) return;
+      this.syncRunning = true;
+      try {
+        this.activeRestore = syncRestoredNotes(this.state, getPrefs().vaultPath);
+        const restored = await this.activeRestore;
+        if (restored) {
+          const pw = new Zotero.ProgressWindow({ closeOnClick: true });
+          pw.changeHeadline('Obsidian 原笔记已恢复');
+          pw.addDescription(`已从 .trash 恢复 ${restored} 篇原笔记，手写内容已保留。原路径被占用时会使用带「恢复」的新文件名。`);
+          pw.show();
+          pw.startCloseTimer(8000);
+        }
+      } finally {
+        this.activeRestore = null;
+        this.syncRunning = false;
+      }
+      if (this.stopped) return;
+      const keys = getSelectedCollectionKeys();
+      if (!keys.length) return;
+      await this.syncAll(getPrefs(), true, keys);
+    } catch (e) {
+      this.reportError(e);
     }
   }
 
   showReport(report: SyncReport): void {
     const pw = new Zotero.ProgressWindow({ closeOnClick: true });
-    pw.changeHeadline('Zotero → Obsidian 同步');
+    pw.changeHeadline(report.errors.length ? 'Obsidian 同步完成（有失败项）' : 'Obsidian 同步完成');
     pw.addDescription(
       `共 ${report.total} 条 · 新建 ${report.created} · 更新 ${report.updated}` +
         ` · 无变化 ${report.unchanged}` +
         (report.errors.length ? ` · 错误 ${report.errors.length}` : ''),
     );
+    if (report.errors.length) pw.addDescription(report.errors.slice(0, 3).join('；'));
     pw.show();
-    pw.startCloseTimer(6000);
+    pw.startCloseTimer(report.errors.length ? 15000 : 6000);
   }
 
   reportError(e: any): void {
@@ -93,7 +177,11 @@ export class ObsidianSyncAddon {
   }
 
   async destroy(reason: any): Promise<void> {
+    this.stopped = true;
     this.events.stop();
+    await this.activeDeletion?.catch(() => {});
+    await this.activeRestore?.catch(() => {});
+    await this.activeSync?.catch(() => {});
     await this.state.flush();
     Zotero.debug(`ObsidianSync: shutdown (${reason})`);
     void this.ctx;

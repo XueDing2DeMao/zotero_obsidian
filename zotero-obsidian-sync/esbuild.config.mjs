@@ -7,6 +7,7 @@ mkdirSync('build/content/scripts', { recursive: true });
 await build({
   entryPoints: ['src/main.ts'],
   bundle: true,
+  loader: { '.css': 'text' },
   format: 'iife',
   target: 'firefox128',
   platform: 'browser',

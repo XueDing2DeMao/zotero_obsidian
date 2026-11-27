@@ -4,3 +4,7 @@ pref("extensions.obsidianSync.vaultPath", "");
 pref("extensions.obsidianSync.rootFolder", "Zotero");
 pref("extensions.obsidianSync.unfiledFolder", "未分类");
 pref("extensions.obsidianSync.truncateTitle", 120);
+
+pref("extensions.obsidianSync.autoSync", true);
+
+pref("extensions.obsidianSync.deletionPolicy", "ask");

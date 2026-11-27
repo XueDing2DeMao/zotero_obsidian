@@ -1,42 +1,103 @@
-<vbox
-  id="zotero-obsidian-sync-prefs"
-  onload="Zotero.ObsidianSync.prefs.onPaneLoad(window)"
->
-  <html:h2>Zotero → Obsidian 同步</html:h2>
-
-  <groupbox>
-    <label><html:h3>Obsidian Vault</html:h3></label>
-    <hbox align="center">
-      <html:label>自动发现：</html:label>
-      <html:select id="zos-vault-select" style="min-width: 260px"></html:select>
-      <html:button id="zos-vault-refresh">刷新</html:button>
-    </hbox>
-    <hbox align="center">
-      <html:label>或手动路径：</html:label>
-      <html:input
-        type="text"
-        id="zos-vault-path"
-        placeholder="/path/to/your/vault"
-        style="min-width: 340px"
-      />
-    </hbox>
-    <hbox align="center">
-      <html:label>同步根目录：</html:label>
-      <html:input type="text" id="zos-root-folder" style="width: 160px" />
-      <html:label>未分类目录：</html:label>
-      <html:input type="text" id="zos-unfiled-folder" style="width: 160px" />
-    </hbox>
-    <hbox>
-      <html:button id="zos-test">测试写入权限</html:button>
-      <html:button id="zos-sync-now">立即全量同步</html:button>
-    </hbox>
-    <html:p
-      id="zos-status"
-      style="color: gray; margin: 4px 0 0 0"
-    ></html:p>
-  </groupbox>
-
-  <html:p style="color: gray">
-    笔记以文献题目命名，写入第一/最后作者与 DOI，目录层级镜像 Zotero 分类。
-  </html:p>
+<vbox id="zotero-obsidian-sync-prefs" onload="Zotero.ObsidianSync.prefs.onPaneLoad(window)">
+<html:style>
+#zotero-obsidian-sync-prefs { --zos-line: light-dark(#e0e0e5, #48484e); --zos-panel: light-dark(#fff, #303033); --zos-muted: light-dark(#68686e, #b0b0b8); --zos-accent: light-dark(#2673df, #85b3ff); padding: 0 8px 16px; }
+#zotero-obsidian-sync-prefs * { box-sizing: border-box; }
+#zotero-obsidian-sync-prefs .zos-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+#zotero-obsidian-sync-prefs .zos-top { margin-bottom: 18px; justify-content: flex-end; }
+#zotero-obsidian-sync-prefs .zos-section { display: block; background: var(--zos-panel); border: 1px solid var(--zos-line); border-radius: 9px; padding: 18px; margin-bottom: 14px; }
+#zotero-obsidian-sync-prefs h3 { margin: 0; font-size: 1em; font-weight: 600; }
+#zotero-obsidian-sync-prefs .zos-field { display: grid; grid-template-columns: 90px minmax(0, 1fr); align-items: center; gap: 12px; margin-top: 12px; }
+#zotero-obsidian-sync-prefs input[type="text"] { width: 100%; min-width: 0; margin: 0; padding: 7px 10px; border: 1px solid var(--zos-line); border-radius: 6px; background: var(--zos-panel); color: inherit; }
+#zotero-obsidian-sync-prefs button { margin: 0; padding: 6px 12px; border: 1px solid var(--zos-line); border-radius: 6px; background: var(--zos-panel); color: inherit; cursor: pointer; }
+#zotero-obsidian-sync-prefs button:hover { background: light-dark(#edf3ff, #39465c); }
+#zotero-obsidian-sync-prefs button:disabled { opacity: .5; cursor: default; }
+#zotero-obsidian-sync-prefs .zos-muted { color: var(--zos-muted); font-size: .92em; }
+#zotero-obsidian-sync-prefs .zos-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+#zotero-obsidian-sync-prefs .zos-check { display: inline-flex; align-items: center; gap: 6px; }
+#zotero-obsidian-sync-prefs input[type="checkbox"] { accent-color: var(--zos-accent); }
+#zotero-obsidian-sync-prefs summary { cursor: pointer; font-weight: 600; }
+#zotero-obsidian-sync-prefs .zos-content { margin-top: 14px; }
+#zotero-obsidian-sync-prefs .zos-colors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; }
+#zotero-obsidian-sync-prefs .zos-color { display: flex; align-items: center; gap: 8px; }
+#zotero-obsidian-sync-prefs .zos-color label { flex-shrink: 0; }
+#zotero-obsidian-sync-prefs .zos-swatch { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+#zos-vault-select, #zos-deletion-policy { min-width: 0; width: 100%; margin: 0; }
+#zos-collections { max-height: 280px; overflow-y: auto; margin: 12px 0; padding-top: 8px; border-top: 1px solid var(--zos-line); }
+#zos-collections > div { min-height: 32px; }
+#zos-collections label { gap: 6px; overflow-wrap: anywhere; }
+#zos-status, #zos-style-status { overflow-wrap: anywhere; margin: 8px 0 0; }
+#zotero-obsidian-sync-prefs .zos-footer { border-top: 1px solid var(--zos-line); padding-top: 18px; margin-top: 8px; }
+#zotero-obsidian-sync-prefs #zos-sync-now { background: var(--zos-accent); color: light-dark(#fff, #182333); border-color: transparent; }
+#zos-progress { width: 100%; margin-top: 8px; accent-color: var(--zos-accent); }
+#zotero-obsidian-sync-prefs [hidden] { display: none !important; }
+@media (max-width: 650px) { #zotero-obsidian-sync-prefs .zos-colors { grid-template-columns: 1fr; } #zotero-obsidian-sync-prefs .zos-field { grid-template-columns: 1fr; gap: 6px; } }
+</html:style>
+<html:div class="zos-row zos-top"><html:label class="zos-check"><html:input type="checkbox" id="zos-auto-sync" />自动同步</html:label></html:div>
+<html:section class="zos-section">
+<html:div class="zos-row"><html:h3>同步位置</html:h3><html:button id="zos-vault-refresh">刷新</html:button></html:div>
+<html:div class="zos-field"><html:label>笔记库</html:label><menulist id="zos-vault-select" native="true" aria-label="笔记库"><menupopup id="zos-vault-popup" /></menulist></html:div>
+<html:div class="zos-field"><html:label for="zos-vault-path">路径</html:label><html:input type="text" id="zos-vault-path" placeholder="输入笔记库完整路径" /></html:div>
+<html:div class="zos-field"><html:label for="zos-root-folder">同步目录</html:label><html:input type="text" id="zos-root-folder" /></html:div>
+</html:section>
+<html:section class="zos-section">
+<html:div class="zos-row"><html:h3>同步范围 <html:span class="zos-muted">· 我的文库</html:span></html:h3><html:span id="zos-scope-count" class="zos-muted" aria-live="polite" /></html:div>
+<html:div id="zos-collections" />
+<html:div class="zos-row"><html:span class="zos-muted">子分类需单独勾选</html:span><html:button id="zos-refresh-collections">刷新分类</html:button></html:div>
+</html:section>
+<html:details class="zos-section"><html:summary>高亮颜色与分类</html:summary><html:div class="zos-content">
+<html:div class="zos-colors"><html:div class="zos-color">
+      <html:span class="zos-swatch" style="background: #ffd400" />
+      <html:label for="zos-color-ffd400">黄色</html:label>
+      <html:input id="zos-color-ffd400" type="text" placeholder="未分类" />
+    </html:div>
+<html:div class="zos-color">
+      <html:span class="zos-swatch" style="background: #ff6666" />
+      <html:label for="zos-color-ff6666">红色</html:label>
+      <html:input id="zos-color-ff6666" type="text" placeholder="未分类" />
+    </html:div>
+<html:div class="zos-color">
+      <html:span class="zos-swatch" style="background: #5fb236" />
+      <html:label for="zos-color-5fb236">绿色</html:label>
+      <html:input id="zos-color-5fb236" type="text" placeholder="未分类" />
+    </html:div>
+<html:div class="zos-color">
+      <html:span class="zos-swatch" style="background: #2ea8e5" />
+      <html:label for="zos-color-2ea8e5">蓝色</html:label>
+      <html:input id="zos-color-2ea8e5" type="text" placeholder="未分类" />
+    </html:div>
+<html:div class="zos-color">
+      <html:span class="zos-swatch" style="background: #a28ae5" />
+      <html:label for="zos-color-a28ae5">紫色</html:label>
+      <html:input id="zos-color-a28ae5" type="text" placeholder="未分类" />
+    </html:div>
+<html:div class="zos-color">
+      <html:span class="zos-swatch" style="background: #e56eee" />
+      <html:label for="zos-color-e56eee">洋红</html:label>
+      <html:input id="zos-color-e56eee" type="text" placeholder="未分类" />
+    </html:div>
+<html:div class="zos-color">
+      <html:span class="zos-swatch" style="background: #f19837" />
+      <html:label for="zos-color-f19837">橙色</html:label>
+      <html:input id="zos-color-f19837" type="text" placeholder="未分类" />
+    </html:div>
+<html:div class="zos-color">
+      <html:span class="zos-swatch" style="background: #aaaaaa" />
+      <html:label for="zos-color-aaaaaa">灰色</html:label>
+      <html:input id="zos-color-aaaaaa" type="text" placeholder="未分类" />
+    </html:div></html:div>
+<html:div class="zos-row zos-content"><html:span class="zos-muted">留空归入“未分类”</html:span><html:button id="zos-reset-colors">恢复默认</html:button></html:div>
+</html:div></html:details>
+<html:details class="zos-section"><html:summary>删除与恢复</html:summary><html:div class="zos-content">
+<html:div class="zos-field"><html:label>删除文献时</html:label><menulist id="zos-deletion-policy" native="true" aria-label="删除文献时"><menupopup><menuitem label="每次询问" value="ask" /><menuitem label="同时移除对应笔记" value="trash" /><menuitem label="保留对应笔记" value="keep" /></menupopup></menulist></html:div>
+<html:p class="zos-muted">移除的笔记移入回收站；恢复文献时恢复笔记。</html:p>
+</html:div></html:details>
+<html:details class="zos-section"><html:summary>高级设置</html:summary><html:div class="zos-content">
+<html:div class="zos-field"><html:label for="zos-config-folder">配置目录</html:label><html:div class="zos-actions"><html:input id="zos-config-folder" type="text" placeholder=".obsidian" /><html:button id="zos-config-choose">选择目录</html:button></html:div></html:div>
+<html:p class="zos-muted">与 Obsidian 的配置目录一致</html:p>
+<html:div class="zos-field"><html:label for="zos-unfiled-folder">未分类目录</html:label><html:input id="zos-unfiled-folder" type="text" /></html:div>
+<html:div class="zos-row zos-content"><html:span id="zos-style-status" class="zos-muted" role="status">样式 · 尚未检查</html:span><html:div class="zos-actions"><html:button id="zos-style-check">检查样式</html:button><html:button id="zos-style-repair" title="先备份，再恢复内置样式">修复样式</html:button><html:button id="zos-test">测试写入</html:button></html:div></html:div>
+</html:div></html:details>
+<html:div class="zos-row zos-footer"><html:span class="zos-muted">包含所选分类中的已有文献</html:span><html:div class="zos-actions"><html:button id="zos-save-settings">保存设置</html:button><html:button id="zos-sync-now">立即同步</html:button></html:div></html:div>
+<html:progress id="zos-progress" max="100" value="0" hidden="hidden" aria-label="同步进度" />
+<html:p id="zos-status" class="zos-muted" role="status" aria-live="polite" />
 </vbox>

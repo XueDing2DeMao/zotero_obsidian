@@ -12,9 +12,11 @@ export interface ItemState {
   primaryCollection: string | null; // collection key
   collections: string[]; // collection keys
   itemVersion: number;
+  templateVersion?: number;
   annotations: Record<string, number>; // annotationKey -> rendered version
   status: 'active' | 'trashed' | 'orphaned';
   deletedAt?: number | null;
+  trashPath?: string | null; // vault-relative backup of the complete original note
 }
 
 export interface LibraryState {
