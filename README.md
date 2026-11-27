@@ -2,7 +2,7 @@
 
 将 Zotero 文献、PDF 高亮与批注同步到 Obsidian，并保留个人手写笔记。**只需安装 Zotero 插件，无需安装 Obsidian 插件。**
 
-当前版本：**v1.4.1（1.4.1）**。
+当前版本：**v1.4.2（1.4.2）**。
 
 ## 功能
 
@@ -17,7 +17,7 @@
 
 ## 安装
 
-下载 [v1.4.1 安装包](zotero-obsidian-sync/zotero-obsidian-sync-v1.4.1.xpi)。在 GitHub 文件页面点击下载原始文件，保留 `.xpi` 扩展名，无需解压。
+下载 [v1.4.2 安装包](zotero-obsidian-sync/zotero-obsidian-sync-v1.4.2.xpi)。在 GitHub 文件页面点击下载原始文件，保留 `.xpi` 扩展名，无需解压。
 
 1. 打开 Zotero → **工具 → 插件**。
 2. 点击齿轮 → **从文件安装插件**，选择下载的 XPI。
@@ -207,7 +207,7 @@ Zotero 评论中保存的是 LaTeX 源码，Obsidian 通过 `$...$` 和 `$$...$$
 
 每次写入前，原评论、原标注文字与坐标备份到 Zotero 数据目录的 `zotero-obsidian-sync/annotation-comment-backups/`。旧版本已生成的 Obsidian 识别区仍保留。外部只读标注需先通过 Zotero 导入成为可编辑标注后再使用。
 
-按钮采用与 Translate for Zotero 相同的 `renderSidebarAnnotationHeader` 事件，按标注 ID 定位，使用 `annotationComment` 和 `saveTx()` 保存。图像输入通过插件自带的 PDF.js 4.10.38 在独立页面中生成，PDF 对象与画布位于同一执行环境，插件仅通过 JSON 传递数据；不再访问 Zotero 阅读器内部对象。单个 PDF 最大 64 MB，截图最长边 2400 像素，支持跨页标注，多个裁剪任务依次执行。
+按钮采用与 Translate for Zotero 相同的 `renderSidebarAnnotationHeader` 事件，按标注 ID 定位，使用 `annotationComment` 和 `saveTx()` 保存。图像输入通过插件自带的 PDF.js 4.10.38 在独立页面中生成，PDF 对象与画布位于同一执行环境，插件仅通过 JSON 传递数据；不再访问 Zotero 阅读器内部对象。单个 PDF 最大 64 MB，截图最长边 3200 像素，支持跨页标注，多个裁剪任务依次执行。
 
 验证：完整自动化回归通过，包含按钮触发、失败不写入、并发评论保留、备份、重复点击防护、LaTeX 同步及裁剪通信与资源清理。使用 Xu 2015 原始 PDF 在独立 Firefox 中实际裁剪摘要，确认截图保留 M₆C 下标。尚未完成用户 Zotero 内的按钮→真实 API→Obsidian 全流程实测，不能据此宣称已修复原生崩溃根因。
 
@@ -228,6 +228,14 @@ Zotero 评论中保存的是 LaTeX 源码，Obsidian 通过 `$...$` 和 `$$...$$
 - 可用 `git worktree add ../zotero_obsidian-pre-vision backup/pre-vision-20261127` 创建旧版本独立目录，不必丢弃当前修改。
 
 ## 版本记录
+
+### v1.4.2（下标保真修订）
+
+自动截取区域时提取 PDF 文字层的字号与基线位置，将检测到的上下标信息一并发送给视觉模型。只有已确认字号更小、基线降低且相邻的短符号，才允许把返回的普通 `M6C` 或 `$M6C$` 补回 `$M_{6}C$`。不按化学式名称猜测下标；已格式化文本保持原样，同一符号存在不同排版或参考文字中有未确认的额外出现时不全局替换。上标可能是引用编号，因此仅提供提示，不强制转换为指数。扫描件/旋转文字/不支持的排版仍依靠视觉识别，不保证所有公式都能自动校正。
+
+截图缩放提高到 4 倍（最长边 3200 像素），Chat Completions 与 Responses 均请求高细节图像；提示词明确要求逐个检查较小数字，不能照抄已丢失上下标的参考文字。
+
+验证：实际 Xu 2015 PDF 摘要检测出 8 处 `M_{6}C`；针对模型返回扁平文本的测试覆盖评论保存与 Markdown 同步，并验证普通数字、已有 LaTeX、HTML 下标、旋转文字和排版歧义不会被强行改写。未使用用户真实 API 做端到端验证。重新点击标注旁的 𝑥₂ 才会生成新结果；旧评论仍保留，不自动删除或覆盖。回退标签：`backup/pre-subscript-fix-20261128`。
 
 ### v1.4.1（识别通信与后台同步提示修复）
 

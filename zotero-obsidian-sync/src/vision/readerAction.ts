@@ -101,12 +101,12 @@ export class ReaderRecognitionAction {
       this.setStatus(id, '…', '正在读取当前高亮区域');
       pw.changeHeadline('正在读取当前高亮区域…');
       pw.show();
-      const images = await this.capture(attachment, position);
+      const capture = await this.capture(attachment, position);
       if (this.stopped) return;
       pw.changeHeadline('正在识别公式与上下标…');
       stage = '模型识别';
       this.setStatus(id, '…', '正在识别公式与上下标，请稍候');
-      const markdown = await recognizeImages(images, String(originalText || ''), settings);
+      const markdown = await recognizeImages(capture.images, String(originalText || ''), settings, capture.scriptHints);
       if (this.stopped) return;
       if (annotation.deleted || !annotation.isEditable?.()
         || annotation.annotationPosition !== position || annotation.annotationText !== originalText) {
