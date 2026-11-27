@@ -14,6 +14,16 @@ function commentMarkdown(value: string): string {
     : escapeHTML(value).replace(/\r?\n/g, '<br />');
 }
 
+/** Math must remain outside inline HTML; plain excerpts retain their highlight color. */
+function highlightMarkdown(value: string, background: string): string {
+  return value.split(/(\$\$[\s\S]*?\$\$|(?<!\\)\$[^$\n]+?(?<!\\)\$)/g)
+    .map((part, index) => {
+      if (index % 2) return part.startsWith('$$') ? `\n\n${part}\n\n` : part;
+      if (!part.trim()) return part;
+      return `<span class="highlight" style="background-color: ${background}">${commentMarkdown(part)}</span>`;
+    }).join('');
+}
+
 function citationLabel(item: any, page: string): string {
   const creators = item.getCreators?.() ?? [];
   const authors = creators.filter((c: any) => {
@@ -76,10 +86,9 @@ export async function updateAnnotations(content: string, item: any, vaultPath?: 
           if (text) parts.push(/\$|<\/?(?:sup|sub)>/.test(text) ? commentMarkdown(text)
             : `<span style="color: ${color}">${escapeHTML(text).replace(/\r?\n/g, '<br />')}</span>`);
         } else {
-          if (recognized !== undefined) parts.push(recognized);
+          if (recognized !== undefined && !/\$|<\/?(?:sup|sub)>/.test(String(a.annotationText || ''))) parts.push(recognized);
           else if (a.annotationText) {
-            const text = escapeHTML(String(a.annotationText)).replace(/\r?\n/g, '<br />');
-            parts.push(`<span class="highlight" style="background-color: ${validColor ? color + '80' : 'transparent'}">${text}</span>`);
+            parts.push(highlightMarkdown(String(a.annotationText), validColor ? color + '80' : 'transparent'));
           }
           if (a.annotationComment) parts.push(commentMarkdown(String(a.annotationComment)));
         }

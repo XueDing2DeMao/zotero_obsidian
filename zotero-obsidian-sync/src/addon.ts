@@ -35,14 +35,14 @@ export class ObsidianSyncAddon {
   private ctx: AddonContext | null = null;
   private syncRunning = false;
   private readonly readerRecognition = new ReaderRecognitionAction(async parent => {
-    if (this.stopped) return '评论已保存；插件已停止，请稍后同步。';
-    if (!parent?.isRegularItem?.()) return '评论已保存；该 PDF 没有关联文献，无法同步。';
-    if (this.syncRunning) return '评论已保存；当前同步正在运行，请完成后点击“立即同步”。';
+    if (this.stopped) return '正文已保存；插件已停止，请稍后同步。';
+    if (!parent?.isRegularItem?.()) return '正文已保存；该 PDF 没有关联文献，无法同步。';
+    if (this.syncRunning) return '正文已保存；当前同步正在运行，请完成后点击“立即同步”。';
     const keys = getSelectedCollectionKeys();
-    if (!keys.length || !getPrefs().vaultPath) return '评论已保存；请先配置 Obsidian 笔记库和同步分类，再点击“立即同步”。';
+    if (!keys.length || !getPrefs().vaultPath) return '正文已保存；请先配置 Obsidian 笔记库和同步分类，再点击“立即同步”。';
     const report = await this.syncAll(getPrefs(), false, keys, undefined, parent.key);
-    if (report.errors.length) return '评论已保存；Obsidian 同步失败，请在设置中重试“立即同步”。';
-    return report.total ? '对应文献已同步到 Obsidian。' : '评论已保存；这篇文献不在所选同步分类中，请调整同步范围。';
+    if (report.errors.length) return '正文已保存；Obsidian 同步失败，请在设置中重试“立即同步”。';
+    return report.total ? '对应文献已同步到 Obsidian。' : '正文已保存；这篇文献不在所选同步分类中，请调整同步范围。';
   });
 
   async init(ctx: AddonContext): Promise<void> {
