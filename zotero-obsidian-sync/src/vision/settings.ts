@@ -1,5 +1,6 @@
+import { inferProvider, providerPreset } from './providers';
 const PREFIX = 'extensions.obsidianSync.vision.';
-export interface VisionSettings { enabled: boolean; endpoint: string; model: string; apiKey: string }
+export interface VisionSettings { enabled: boolean; endpoint: string; model: string; apiKey: string; provider?: string }
 export function resolveVisionEndpoint(endpoint: string): { url: string; protocol: 'responses' | 'chat' } {
   const url = new URL(endpoint.trim());
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
@@ -19,12 +20,23 @@ export function resolveVisionEndpoint(endpoint: string): { url: string; protocol
   throw new Error('模型接口地址不完整：请填写以 /responses 或 /chat/completions 结尾的完整地址');
 }
 export function getVisionSettings(): VisionSettings {
+  const endpoint = String(Zotero.Prefs.get(PREFIX + 'endpoint', true) || 'https://api.openai.com/v1/responses');
+  const savedProvider = Zotero.Prefs.get(PREFIX + 'provider', true);
   return {
+    provider: savedProvider ? providerPreset(String(savedProvider)).id : inferProvider(endpoint),
     enabled: Zotero.Prefs.get(PREFIX + 'enabled', true) === true,
-    endpoint: String(Zotero.Prefs.get(PREFIX + 'endpoint', true) || 'https://api.openai.com/v1/responses'),
-    model: String(Zotero.Prefs.get(PREFIX + 'model', true) || 'gpt-5.5'),
+    endpoint,
+    model: String(Zotero.Prefs.get(PREFIX + 'model', true) || 'gpt-4.1'),
     apiKey: String(Zotero.Prefs.get(PREFIX + 'apiKey', true) || ''),
   };
+}
+export function getVisionProviderProfile(id: string): Pick<VisionSettings, 'endpoint' | 'model' | 'apiKey'> {
+  const preset = providerPreset(id);
+  const read = (key: 'endpoint' | 'model' | 'apiKey', fallback: string) => {
+    const value = Zotero.Prefs.get(`${PREFIX}profiles.${preset.id}.${key}`, true);
+    return typeof value === 'string' ? value : fallback;
+  };
+  return { endpoint: read('endpoint', preset.endpoint), model: read('model', preset.model), apiKey: read('apiKey', '') };
 }
 export function validateVisionSettings(settings: VisionSettings): void {
   resolveVisionEndpoint(settings.endpoint);
@@ -33,5 +45,16 @@ export function validateVisionSettings(settings: VisionSettings): void {
 }
 export function saveVisionSettings(settings: VisionSettings): void {
   validateVisionSettings(settings);
-  for (const [key, value] of Object.entries(settings)) Zotero.Prefs.set(PREFIX + key, value, true);
+  // Preserve an existing single-provider configuration before the first switch/save.
+  const previous = getVisionSettings();
+  if (Zotero.Prefs.get(`${PREFIX}profiles.${previous.provider}.endpoint`, true) === undefined) {
+    for (const key of ['endpoint', 'model', 'apiKey'] as const) {
+      Zotero.Prefs.set(`${PREFIX}profiles.${previous.provider}.${key}`, previous[key], true);
+    }
+  }
+  const provider = providerPreset(settings.provider ?? inferProvider(settings.endpoint)).id;
+  for (const key of ['endpoint', 'model', 'apiKey'] as const) {
+    Zotero.Prefs.set(`${PREFIX}profiles.${provider}.${key}`, settings[key], true);
+  }
+  for (const [key, value] of Object.entries({ ...settings, provider })) Zotero.Prefs.set(PREFIX + key, value, true);
 }

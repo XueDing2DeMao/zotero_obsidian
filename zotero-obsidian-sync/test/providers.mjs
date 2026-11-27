@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
+const dir=await mkdtemp(join(tmpdir(),'zos-providers-'));
+try {
+ await build({stdin:{contents:"export * from './src/vision/settings';export * from './src/vision/providers';",resolveDir:process.cwd()},bundle:true,format:'esm',outfile:join(dir,'providers.mjs')});
+ const {getVisionSettings,getVisionProviderProfile,saveVisionSettings,inferProvider,resolveVisionEndpoint,VISION_PROVIDERS}=await import(pathToFileURL(join(dir,'providers.mjs')));
+ const prefix='extensions.obsidianSync.vision.';
+ const values=new Map(Object.entries({enabled:true,endpoint:'https://open.bigmodel.cn/api/paas/v4/chat/completions',model:'my-existing-vision-model',apiKey:'zhipu-key'}).map(([k,v])=>[prefix+k,v]));
+ globalThis.Zotero={Prefs:{get:k=>values.get(k),set:(k,v)=>values.set(k,v)}};
+ const original=[...values];
+ assert.equal(getVisionSettings().provider,'zhipu');
+ assert.equal(getVisionSettings().model,'my-existing-vision-model');
+ assert.deepEqual([...values],original,'opening settings does not rewrite legacy configuration');
+ assert.equal(getVisionProviderProfile('openai').apiKey,'');
+ saveVisionSettings({enabled:true,provider:'openai',...getVisionProviderProfile('openai'),apiKey:'openai-key'});
+ assert.equal(getVisionProviderProfile('zhipu').apiKey,'zhipu-key','first switch preserves legacy key');
+ assert.equal(getVisionProviderProfile('zhipu').model,'my-existing-vision-model');
+ assert.equal(getVisionProviderProfile('openai').apiKey,'openai-key');
+ saveVisionSettings({enabled:true,provider:'zhipu',...getVisionProviderProfile('zhipu')});
+ assert.equal(getVisionSettings().apiKey,'zhipu-key');
+ assert.equal(getVisionSettings().provider,'zhipu');
+ assert.equal(inferProvider('https://open.bigmodel.cn.evil.test/v1'),'custom');
+ assert.equal(inferProvider('https://workspace.cn-beijing.maas.aliyuncs.com/compatible-mode/v1'),'dashscope');
+ for(const p of VISION_PROVIDERS.filter(p=>p.endpoint))assert.equal(resolveVisionEndpoint(p.endpoint).protocol,p.id==='openai'?'responses':'chat');
+ const before=[...values];
+ assert.throws(()=>saveVisionSettings({enabled:true,provider:'openai',endpoint:'http://example.test/v1',model:'test',apiKey:'wrong'}));
+ assert.deepEqual([...values],before,'invalid saves do not migrate or overwrite keys');
+ console.log('✅ provider presets, legacy migration, saved credential isolation and validation passed');
+}finally{await rm(dir,{recursive:true,force:true});}
