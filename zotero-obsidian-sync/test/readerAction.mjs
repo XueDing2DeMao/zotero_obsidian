@@ -6,29 +6,41 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 const dir = await fs.mkdtemp(join(tmpdir(), 'zos-reader-action-'));
 try {
-  await build({ stdin: { contents: `export * from './src/vision/readerAction'; export * from './src/vision/pdfRegion'; export * from './src/engine/annotations';`, resolveDir: process.cwd() }, bundle: true, format: 'esm', platform: 'browser', outfile: join(dir, 'action.mjs') });
-  const { ReaderRecognitionAction, PDFRegionReader, updateAnnotations } = await import(pathToFileURL(join(dir, 'action.mjs')));
-  let handler, calls = 0, saves = 0, syncs = 0, fail = false, hold, release;
+  await build({ stdin: { contents: `export * from './src/vision/readerAction'; export * from './src/vision/pdfRegion'; export * from './src/engine/annotations'; export * from './src/vision/imageInput';`, resolveDir: process.cwd() }, bundle: true, format: 'esm', platform: 'browser', outfile: join(dir, 'action.mjs') });
+  const { ReaderRecognitionAction, PDFRegionReader, updateAnnotations, chooseAnnotationImage } = await import(pathToFileURL(join(dir, 'action.mjs')));
+  let handler, calls = 0, saves = 0, syncs = 0, fail = false, hold, release, cancel = false;
   const notices = [];
   const annotation = { key: 'ANNO0001', libraryID: 1, parentItemID: 11, annotationType: 'highlight', annotationText: 'M6C', annotationPosition: JSON.stringify({pageIndex:0,rects:[[0,0,100,30]]}), annotationComment: '我的原评论', isEditable: () => true, saveTx: async () => { saves++; } };
   const parent = { key: 'PARENT01', getAttachments: () => [11], getCreators: () => [], getField: () => '' };
   const attachment = { id: 11, libraryID: 1, parentItemID: 12, key:'PDF00001', isFileAttachment: () => true, getAnnotations: () => [annotation] };
   const prefs = { enabled:true, apiKey:'secret', endpoint:'https://api.openai.com/v1/responses', model:'test' };
   globalThis.PathUtils = { join };
-  globalThis.IOUtils = { makeDirectory: p => fs.mkdir(p,{recursive:true}), writeUTF8: (p,v) => fs.writeFile(p,v) };
+  globalThis.ChromeUtils = { importESModule: () => ({ FilePicker: class { modeOpen=0; filterImages=8; returnOK=0; file='fixture.png'; init(){} appendFilters(){} async show(){return cancel ? 1 : 0;} } }) };
+  globalThis.IOUtils = { stat: async () => ({size:8}), read: async () => new Uint8Array([137,80,78,71,13,10,26,10]), makeDirectory: p => fs.mkdir(p,{recursive:true}), writeUTF8: (p,v) => fs.writeFile(p,v) };
   globalThis.Zotero = {
     DataDirectory: {dir}, Prefs:{get: key => prefs[key.split('.').at(-1)]},
     Reader: {registerEventListener: (type,h) => {assert.equal(type,'createAnnotationContextMenu');handler=h;}, unregisterEventListener: (type,h) => assert.equal(h,handler)},
     Items: { getAsync: async ids => ids.map(id => id===11?attachment:parent), getByLibraryAndKeyAsync: async (_,key) => key===annotation.key?annotation:false },
-    getMainWindow: () => ({AbortController,fetch: async () => {
+    getMainWindow: () => ({AbortController,btoa,fetch: async () => {
       calls++; if(hold) await new Promise(r=>{release=r;});
       if(fail) throw new Error('secret');
       return {ok:true,json:async()=>({output:[{type:'message',content:[{type:'output_text',text:'The carbide is $M_6C$.'}]}]})};}}),
     ProgressWindow: class {show(){} changeHeadline(t){notices.push(t);} addDescription(t){notices.push(t);} startCloseTimer(){}},
   };
-  PDFRegionReader.prototype.open = async () => {};
-  PDFRegionReader.prototype.capture = async () => 'data:image/png;base64,eA==';
+  PDFRegionReader.prototype.open = async () => { throw new Error('Unsafe PDF reader must never be opened'); };
+  PDFRegionReader.prototype.capture = async () => { throw new Error('Unsafe PDF renderer must never be called'); };
   PDFRegionReader.prototype.close = () => {};
+  assert.match(await chooseAnnotationImage(), /^data:image\/png;base64,/);
+  const savedStat = IOUtils.stat, savedRead = IOUtils.read;
+  IOUtils.stat = async () => ({size:11*1024*1024});
+  IOUtils.read = async () => {throw new Error('oversized file must not be read');};
+  await assert.rejects(chooseAnnotationImage(), /10 MB/);
+  IOUtils.stat = savedStat;
+  IOUtils.read = async () => new Uint8Array([255,216,255,1]);
+  assert.match(await chooseAnnotationImage(), /^data:image\/jpeg;base64,/);
+  IOUtils.read = async () => new Uint8Array([37,80,68,70]);
+  await assert.rejects(chooseAnnotationImage(), /PNG 或 JPEG/);
+  IOUtils.read = savedRead;
   const action = new ReaderRecognitionAction(async p => {assert.equal(p,parent);assert.match(annotation.annotationComment,/\$M_6C\$/);assert.ok(saves>0);syncs++;return '已同步';});
   action.start('plugin');
   let menu;
@@ -37,6 +49,8 @@ try {
   assert.equal(calls,0,'rendering menu never calls API');
   let added=false;
   handler({params:{ids:['A','B']},reader:{itemID:11,type:'pdf'},append:()=>added=true});assert.equal(added,false);
+  cancel=true; await action.run(11,'ANNO0001'); assert.equal(calls,0); assert.equal(saves,0);
+  cancel=false;
   await action.run(11,'ANNO0001');
   assert.equal(saves,1); assert.equal(syncs,1);
   assert.ok(annotation.annotationComment.startsWith('我的原评论\n\n'));
