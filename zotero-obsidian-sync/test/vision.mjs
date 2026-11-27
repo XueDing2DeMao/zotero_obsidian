@@ -45,6 +45,14 @@ try {
   assert.equal(await recognizeImages(['data:image/png;base64,eA=='], 'xi2', settings), modelText);
   assert.equal(body.input[0].content[1].type, 'input_image');
   assert.equal(body.store, false);
+  const originalModelText = modelText;
+  const hint = {plain:'M6C',latex:'M_{6}C',kind:'sub',count:1,repair:true};
+  modelText = 'The M6C carbide.';
+  assert.equal(await recognizeImages(['data:image/png;base64,eA=='], 'The M6C carbide.', settings, [hint]), 'The $M_{6}C$ carbide.');
+  assert.match(body.input[0].content[0].text, /M_\{6\}C/);
+  assert.equal(await recognizeImages([], 'M6C and M6C', settings, [hint]), modelText, 'ambiguous extra occurrence must not be globally repaired');
+  assert.equal(await recognizeImages([], 'M6C', settings), modelText, 'no guessing subscripts without geometry');
+  modelText = originalModelText;
   status = 401;
   await assert.rejects(recognizeImages(['data:image/png;base64,eA=='], '', settings), /HTTP 401/);
   status = 200;
@@ -63,6 +71,7 @@ try {
     const payload = JSON.parse(options.body);
     assert.equal(payload.stream, false);
     assert.equal(payload.messages[1].content[1].image_url.url, 'data:image/png;base64,eA==');
+    assert.equal(payload.messages[1].content[1].image_url.detail, 'high');
     assert.equal(payload.input, undefined);
     assert.equal(payload.store, undefined);
     return { ok: true, json: async () => chatResult };

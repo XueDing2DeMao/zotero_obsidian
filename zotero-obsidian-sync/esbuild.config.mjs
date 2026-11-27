@@ -22,6 +22,8 @@ for (const f of ['manifest.json', 'bootstrap.js', 'prefs.js', 'preferences.xhtml
   cpSync(f, `build/${f}`);
 }
 cpSync('content/pdf-capture', 'build/content/pdf-capture', { recursive: true });
+await build({ entryPoints: ['src/vision/scriptLayout.ts'], bundle: true, format: 'esm',
+  target: 'firefox128', outfile: 'build/content/pdf-capture/script-layout.mjs' });
 for (const file of ['pdf.mjs', 'pdf.worker.mjs']) {
   cpSync(`node_modules/pdfjs-dist/build/${file}`, `build/content/pdf-capture/${file}`);
 }

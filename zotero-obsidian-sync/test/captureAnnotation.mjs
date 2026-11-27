@@ -31,7 +31,7 @@ try {
   const attachment={getFilePathAsync:async()=>'/fixture.pdf'};
   const position=JSON.stringify({pageIndex:0,rects:[[1,2,10,20]],nextPageRects:[[2,3,20,30]]});
   const results=await Promise.all([captureAnnotationImages(attachment,position),captureAnnotationImages(attachment,position)]);
-  assert.equal(results[0].length,2);assert.equal(frames,2);assert.equal(peak,1,'capture jobs serialize');assert.equal(live,0);assert.equal(removals,2);assert.equal(listener,undefined);
+  assert.equal(results[0].images.length,2);assert.equal(frames,2);assert.equal(peak,1,'capture jobs serialize');assert.equal(live,0);assert.equal(removals,2);assert.equal(listener,undefined);
   error=true;
   await assert.rejects(captureAnnotationImages(attachment,position),/已加密/);
   assert.equal(live,0);assert.equal(listener,undefined);

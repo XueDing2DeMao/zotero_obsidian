@@ -24,7 +24,7 @@ try {
     getMainWindow: () => ({AbortController,btoa,fetch: async () => {
       calls++; if(hold) await new Promise(r=>{release=r;});
       if(fail) throw new Error('secret');
-      return {ok:true,json:async()=>({output:[{type:'message',content:[{type:'output_text',text:'The carbide is $M_6C$.'}]}]})};}}),
+      return {ok:true,json:async()=>({output:[{type:'message',content:[{type:'output_text',text:'The carbide is M6C.'}]}]})};}}),
     ProgressWindow: class {show(){} changeHeadline(t){notices.push(t);} addDescription(t){notices.push(t);} startCloseTimer(){}},
   };
   PDFRegionReader.prototype.open = async () => { throw new Error('Unsafe PDF reader must never be opened'); };
@@ -41,7 +41,7 @@ try {
   IOUtils.read = async () => new Uint8Array([37,80,68,70]);
   await assert.rejects(chooseAnnotationImage(), /PNG 或 JPEG/);
   IOUtils.read = savedRead;
-  const action = new ReaderRecognitionAction(async p => {assert.equal(p,parent);assert.match(annotation.annotationComment,/\$M_6C\$/);assert.ok(saves>0);syncs++;return '已同步';}, async (a, position) => {assert.equal(a,attachment);assert.equal(position,annotation.annotationPosition);if(cancel) throw new Error('PDF 区域渲染失败');return ['data:image/png;base64,test'];});
+  const action = new ReaderRecognitionAction(async p => {assert.equal(p,parent);assert.match(annotation.annotationComment,/\$M_\{6\}C\$/);assert.ok(saves>0);syncs++;return '已同步';}, async (a, position) => {assert.equal(a,attachment);assert.equal(position,annotation.annotationPosition);if(cancel) throw new Error('PDF 区域渲染失败');return {images:['data:image/png;base64,test'],scriptHints:[{plain:'M6C',latex:'M_{6}C',kind:'sub',count:1,repair:true}]};});
   action.start('plugin');
   let menu;
   const doc = {createElement: () => ({dataset:{},style:{},isConnected:true,setAttribute(){},addEventListener(t,h){this[t]=h;},remove(){this.isConnected=false;}})};
@@ -62,7 +62,7 @@ try {
   const backupFiles = await fs.readdir(join(dir,'zotero-obsidian-sync/annotation-comment-backups'));
   assert.equal(JSON.parse(await fs.readFile(join(dir,'zotero-obsidian-sync/annotation-comment-backups',backupFiles[0]),'utf8')).comment,'我的原评论');
   const note = await updateAnnotations('<!-- zos:annotations:start -->\n<!-- zos:annotations:end -->',parent);
-  assert.match(note,/The carbide is \$M_6C\$/);
+  assert.match(note,/The carbide is \$M_\{6\}C\$/);
   const before = annotation.annotationComment;
   await action.run(11,'ANNO0001');assert.equal(annotation.annotationComment,before,'identical recognition is not appended twice');
   fail=true; await action.run(11,'ANNO0001');assert.equal(annotation.annotationComment,before);assert.equal(syncs,2);

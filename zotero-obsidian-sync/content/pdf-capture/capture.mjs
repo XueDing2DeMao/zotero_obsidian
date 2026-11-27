@@ -15,9 +15,11 @@ addEventListener('message', async event => {
   if (request.type !== 'capture' || !token || request.token !== token) return;
   busy = true;
   const images = [];
+  const hints = [];
   let phase = 'module';
   try {
     const { getDocument, GlobalWorkerOptions } = await import('./pdf.mjs');
+    const { scriptHints } = await import('./script-layout.mjs');
     GlobalWorkerOptions.workerSrc = new URL('./pdf.worker.mjs', import.meta.url).href;
     phase = 'render';
     const binary = atob(request.pdf);
@@ -29,13 +31,15 @@ addEventListener('message', async event => {
     for (const region of request.regions) {
       if (!Number.isInteger(region.pageIndex) || region.pageIndex < 0 || region.pageIndex >= pdf.numPages) throw new Error('page');
       const page = await pdf.getPage(region.pageIndex + 1);
+      // Text geometry is optional: scanned PDFs still go through vision.
+      try { hints.push(...scriptHints((await page.getTextContent()).items, region.rects)); } catch {}
       const [px1, py1, px2, py2] = page.view;
       const bounds = [Math.max(px1, Math.min(...region.rects.map(r => r[0])) - 8),
         Math.max(py1, Math.min(...region.rects.map(r => r[1])) - 10),
         Math.min(px2, Math.max(...region.rects.map(r => r[2])) + 8),
         Math.min(py2, Math.max(...region.rects.map(r => r[3])) + 10)];
       if (bounds[2] <= bounds[0] || bounds[3] <= bounds[1]) throw new Error('bounds');
-      const scale = Math.min(3, 2400 / Math.max(bounds[2] - bounds[0], bounds[3] - bounds[1]));
+      const scale = Math.min(4, 3200 / Math.max(bounds[2] - bounds[0], bounds[3] - bounds[1]));
       const viewport = page.getViewport({ scale });
       const r = viewport.convertToViewportRectangle(bounds);
       const canvas = document.createElement('canvas');
@@ -56,7 +60,7 @@ addEventListener('message', async event => {
     // Finish worker cleanup before the host removes this frame on receiving the result.
     await loading.destroy();
     loading = undefined;
-    reply({ type: 'capture-result', images });
+    reply({ type: 'capture-result', images, scriptHints: hints });
   } catch (error) {
     reply({ type: 'capture-error', code: error?.name === 'PasswordException' ? 'password' : phase });
   } finally {

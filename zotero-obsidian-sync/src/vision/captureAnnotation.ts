@@ -1,14 +1,16 @@
 import { annotationRegions } from './pdfRegion';
+import type { ScriptHint } from './scriptLayout';
+export interface AnnotationCapture { images: string[]; scriptHints: ScriptHint[] }
 
 // One owned renderer at a time; never read or modify Zotero.Reader internals.
 let pending: Promise<unknown> = Promise.resolve();
-export function captureAnnotationImages(attachment: any, position: string): Promise<string[]> {
+export function captureAnnotationImages(attachment: any, position: string): Promise<AnnotationCapture> {
   const task = pending.catch(() => {}).then(() => capture(attachment, position));
   pending = task;
   return task;
 }
 
-async function capture(attachment: any, position: string): Promise<string[]> {
+async function capture(attachment: any, position: string): Promise<AnnotationCapture> {
   const regions = annotationRegions({ annotationPosition: position });
   const path = await attachment.getFilePathAsync();
   if (!path) throw new Error('PDF 文件尚未下载');
@@ -32,7 +34,7 @@ async function capture(attachment: any, position: string): Promise<string[]> {
   let timer: ReturnType<typeof setTimeout>;
   let listener: (event: any) => void;
   try {
-    return await new Promise<string[]>((resolve, reject) => {
+    return await new Promise<AnnotationCapture>((resolve, reject) => {
       let sent = false;
       timer = setTimeout(() => reject(new Error('PDF 识别组件加载超时')), 15000);
       listener = event => {
@@ -55,7 +57,14 @@ async function capture(attachment: any, position: string): Promise<string[]> {
           if (!Array.isArray(reply.images) || reply.images.length !== regions.length
             || reply.images.some((image: unknown) => typeof image !== 'string' || !image.startsWith('data:image/png;base64,') || image.length > 20 * 1024 * 1024)) {
             reject(new Error('PDF 截图结果无效'));
-          } else resolve(reply.images);
+          } else {
+            const hints = Array.isArray(reply.scriptHints) ? reply.scriptHints.filter((hint: any) =>
+              hint && typeof hint.plain === 'string' && hint.plain.length <= 20
+              && typeof hint.latex === 'string' && hint.latex.length <= 40
+              && ['sub', 'sup'].includes(hint.kind) && typeof hint.repair === 'boolean'
+              && Number.isInteger(hint.count) && hint.count > 0 && hint.count < 10000).slice(0, 128) : [];
+            resolve({ images: reply.images, scriptHints: hints });
+          }
         }
       };
       win.addEventListener('message', listener);
