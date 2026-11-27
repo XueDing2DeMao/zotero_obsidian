@@ -12,6 +12,7 @@ import { StateStore } from '../state/stateStore';
 import { testVaultWritable } from '../vault/vaultStore';
 
 export interface SyncOptions {
+  manualVision?: boolean;
   vaultPath: string;
   rootFolder: string;
   unfiledFolder: string;
@@ -157,6 +158,7 @@ export class SyncEngine {
           options.truncateTitle,
           this.state,
           journalRanks,
+          options.manualVision === true,
         );
         if (result.movedFrom) oldFolders.add(result.movedFrom.slice(0, result.movedFrom.lastIndexOf('/')));
         if (result.action === 'created') report.created++;

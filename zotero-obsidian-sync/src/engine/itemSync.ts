@@ -129,6 +129,7 @@ export async function syncItemNote(
   truncateTitle: number,
   state: StateStore,
   journalRanks?: JournalRanks,
+  manualVision = false,
 ): Promise<SyncedNoteResult> {
   await restoreItemNote(state, vaultPath, libraryID, item.key);
   const { data, primaryCollectionKey } = buildItemData(
@@ -197,7 +198,7 @@ export async function syncItemNote(
       stripVolatile(content) === stripVolatile(existing) ? 'unchanged' : 'updated';
   }
 
-  content = await updateAnnotations(content, item, vaultPath);
+  content = await updateAnnotations(content, item, vaultPath, manualVision);
   if (existing && existingKey === item.key) {
     action = stripVolatile(content) === stripVolatile(existing) ? 'unchanged' : 'updated';
   }

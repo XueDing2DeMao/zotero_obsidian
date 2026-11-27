@@ -45,7 +45,7 @@ function annotationTime(value: unknown): string {
 }
 
 /** Rebuild the managed block from live annotations, including removals. */
-export async function updateAnnotations(content: string, item: any, vaultPath?: string): Promise<string> {
+export async function updateAnnotations(content: string, item: any, vaultPath?: string, manualVision = false): Promise<string> {
   const lines = [ANNOTATIONS_BEGIN, '## 高亮与批注', ''];
   const categories = getAnnotationCategories();
   const groups = new Map<string, string[]>();
@@ -56,7 +56,7 @@ export async function updateAnnotations(content: string, item: any, vaultPath?: 
     const annotations = [...attachment.getAnnotations()]
       .filter((a: any) => !a.deleted)
       .sort((a: any, b: any) => String(a.annotationSortIndex ?? '').localeCompare(String(b.annotationSortIndex ?? '')));
-    const vision = vaultPath ? new AnnotationVision(vaultPath, content, attachment) : undefined;
+    const vision = vaultPath ? new AnnotationVision(vaultPath, content, attachment, manualVision) : undefined;
     try {
       for (const a of annotations) {
         const category = categories[String(a.annotationColor ?? '').toLowerCase()] || '未分类';
