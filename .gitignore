@@ -1,4 +1,5 @@
 .DS_Store
+# 安装包仅通过 GitHub Release 分发
 *.xpi
 /template-preview/
 /backups/

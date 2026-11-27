@@ -2,7 +2,7 @@
 
 Zotero Obsidian Sync 是一款连接文献管理与个人知识库的 Zotero 插件，将 Zotero 中的文献信息、PDF 高亮和批注整理为 Obsidian 中的 Markdown 笔记，让阅读摘录与自己的思考汇集在一起。
 
-只需安装 Zotero 插件，无需安装 Obsidian 插件。
+插件直接将笔记写入 Obsidian 笔记库，无需额外安装 Obsidian 插件。
 
 ## 核心功能
 
