@@ -1,6 +1,6 @@
 /**
  * Zotero Obsidian Sync — bootstrap.
- * Modeled on the official Make It Red example for Zotero 7.
+ * Targets Zotero 10 (bootstrap pattern unchanged since Zotero 7).
  */
 
 async function install() {}

@@ -8,7 +8,7 @@ await build({
   entryPoints: ['src/main.ts'],
   bundle: true,
   format: 'iife',
-  target: 'firefox115',
+  target: 'firefox128',
   platform: 'browser',
   outfile: 'build/content/scripts/main.js',
   sourcemap: false,
