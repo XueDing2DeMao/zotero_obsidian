@@ -1,5 +1,5 @@
 import { recognizeImages, recognitionFailure } from './annotationVision';
-import { annotationRegions, PDFRegionReader } from './pdfRegion';
+import { chooseAnnotationImage } from './imageInput';
 import { getVisionSettings, validateVisionSettings } from './settings';
 import { ensureDir } from '../vault/fs';
 
@@ -15,10 +15,14 @@ export class ReaderRecognitionAction {
   private handler = (event: any) => {
     const ids = event.params?.ids;
     if (!Array.isArray(ids) || ids.length !== 1 || event.reader?.type !== 'pdf') return;
+    // Copy primitive IDs now; do not retain reader/window wrappers in native menu callbacks.
+    const attachmentID = Number(event.reader.itemID);
+    const annotationKey = String(ids[0]);
     event.append({
-      label: '识别公式与上下标 → 写入评论并同步',
-      disabled: this.stopped || this.active.has(`${event.reader.itemID}-${ids[0]}`),
-      onCommand: () => { void this.run(event.reader.itemID, String(ids[0])); },
+      label: '选择高亮截图识别 → 写入评论并同步',
+      disabled: this.stopped || this.active.has(`${attachmentID}-${annotationKey}`),
+      // Let the native menu finish closing before opening a picker/progress window.
+      onCommand: () => { setTimeout(() => { void this.run(attachmentID, annotationKey).catch(() => {}); }, 0); },
     });
   };
   start(pluginID: string): void {
@@ -40,11 +44,8 @@ export class ReaderRecognitionAction {
   }
   private async recognize(attachmentID: number, annotationKey: string): Promise<void> {
     const pw = new Zotero.ProgressWindow({ closeOnClick: false });
-    const pdf = new PDFRegionReader();
     let stage = '配置检查';
     let saved = false;
-    pw.changeHeadline('正在识别当前高亮…');
-    pw.show();
     try {
       const settings = getVisionSettings();
       if (!settings.enabled) throw new Error('请先在 Obsidian 同步设置中勾选“允许手动调用视觉模型”');
@@ -58,15 +59,13 @@ export class ReaderRecognitionAction {
       }
       const position = annotation.annotationPosition;
       const originalText = annotation.annotationText;
-      stage = '标注坐标读取';
-      const regions = annotationRegions(annotation);
-      stage = 'PDF 读取';
-      await pdf.open(attachment);
-      stage = 'PDF 截图';
-      const images: string[] = [];
-      for (const region of regions) images.push(await pdf.capture(region));
+      stage = '截图选择';
+      const image = await chooseAnnotationImage();
+      if (!image || this.stopped) return;
+      pw.changeHeadline('正在识别所选高亮截图…');
+      pw.show();
       stage = '模型识别';
-      const markdown = await recognizeImages(images, String(originalText || ''), settings);
+      const markdown = await recognizeImages([image], String(originalText || ''), settings);
       if (this.stopped) return;
       if (annotation.deleted || !annotation.isEditable?.()
         || annotation.annotationPosition !== position || annotation.annotationText !== originalText) {
@@ -97,12 +96,12 @@ export class ReaderRecognitionAction {
       pw.changeHeadline('识别结果已写入当前高亮评论');
       pw.addDescription(message);
     } catch (error: any) {
+      pw.show();
       pw.changeHeadline(saved ? '评论已保存，Obsidian 尚未同步' : '当前高亮识别失败，原评论未修改');
-      const detail = stage === '配置检查' || /^请选择|^识别期间/.test(error?.message || '')
+      const detail = stage === '配置检查' || /^(请选择|截图|识别期间)/.test(error?.message || '')
         ? String(error?.message || '配置不可用') : recognitionFailure(stage, error);
       pw.addDescription(detail);
     } finally {
-      pdf.close();
       pw.startCloseTimer(12000);
     }
   }

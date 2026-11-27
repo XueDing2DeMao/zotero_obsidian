@@ -93,7 +93,7 @@
 </html:div></html:details>
 <html:details class="zos-section"><html:summary>公式与上下标识别</html:summary><html:div class="zos-content">
 <html:label class="zos-check"><html:input id="zos-vision-enabled" type="checkbox" />允许手动调用视觉模型</html:label>
-<html:p class="zos-muted">在 PDF 阅读器中选中一条高亮，点击其“⋯”或右键菜单 → “识别公式与上下标 → 写入评论并同步”。只识别当前标注，结果追加到该条评论后同步对应文献；原评论保留。</html:p>
+<html:p class="zos-muted">在 PDF 阅读器中选中一条高亮，点击其“⋯”或右键菜单 → “选择高亮截图识别 → 写入评论并同步”。选择对应高亮区域的 PNG/JPEG 截图，只识别当前标注；结果追加到评论后同步对应文献。自动 PDF 截图已暂停，以规避已报告的崩溃。</html:p>
 <html:div class="zos-field"><html:label for="zos-vision-endpoint">API 地址</html:label><html:input id="zos-vision-endpoint" type="text" placeholder="https://api.openai.com/v1/responses" /></html:div>
 <html:p class="zos-muted">智谱示例：https://open.bigmodel.cn/api/paas/v4/chat/completions；需选择支持图片输入的模型，例如 glm-4.6v。</html:p>
 <html:div class="zos-field"><html:label for="zos-vision-model">模型</html:label><html:input id="zos-vision-model" type="text" placeholder="支持图像输入的模型名称" /></html:div>
