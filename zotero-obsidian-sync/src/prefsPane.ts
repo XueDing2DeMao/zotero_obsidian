@@ -1,5 +1,6 @@
 import { getConfigFolder, saveConfigFolder } from './template/obsidianConfig';
 import { getVisionSettings, saveVisionSettings, validateVisionSettings } from './vision/settings';
+import { testVisionConnection, connectionErrorMessage } from './vision/testConnection';
 import { inspectStyles, repairStyles } from './template/tagStyles';
 import { getDeletionPolicy, setDeletionPolicy, DeletionPolicy } from './engine/deletions';
 import { getSelectedCollectionKeys, saveSelectedCollectionKeys } from './syncScope';
@@ -50,6 +51,36 @@ export class PrefsPane {
       endpoint: String($('zos-vision-endpoint').value ?? '').trim(),
       model: String($('zos-vision-model').value ?? '').trim(),
       apiKey: String($('zos-vision-key').value ?? '').trim(),
+    });
+    const visionTestButton = $('zos-vision-test');
+    const visionStatus = $('zos-vision-status');
+    let testingVision = false;
+    let visionRevision = 0;
+    for (const id of ['zos-vision-endpoint', 'zos-vision-model', 'zos-vision-key']) {
+      $(id).addEventListener('input', () => {
+        visionRevision++;
+        visionStatus.textContent = '配置已修改，请重新测试';
+      });
+    }
+    visionTestButton.addEventListener('click', async () => {
+      if (testingVision) return;
+      const settings = readVisionSettings();
+      const revision = visionRevision;
+      testingVision = true;
+      visionTestButton.disabled = true;
+      visionStatus.textContent = '正在验证 API 配置与图像输入…';
+      try {
+        await testVisionConnection(settings);
+        visionStatus.textContent = '测试成功：API 鉴权与图像请求正常。点击“保存设置”应用当前配置。';
+      } catch (error) {
+        visionStatus.textContent = `测试失败：${connectionErrorMessage(error)}`;
+      } finally {
+        if (revision !== visionRevision || JSON.stringify(settings) !== JSON.stringify(readVisionSettings())) {
+          visionStatus.textContent = '测试期间配置已修改，请重新测试';
+        }
+        testingVision = false;
+        visionTestButton.disabled = false;
+      }
     });
 
     const setStatus = (text: string) => {
