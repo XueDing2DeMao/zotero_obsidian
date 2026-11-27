@@ -3,6 +3,27 @@ import { getVisionSettings, validateVisionSettings, resolveVisionEndpoint, Visio
 import { annotationRegions, hasMathText, PDFRegionReader } from './pdfRegion';
 
 const PROMPT_VERSION = 1;
+export function recognitionFailure(stage: string, error: unknown): string {
+  const raw = String((error as any)?.message ?? '');
+  const status = /HTTP (\d{3})/.exec(raw)?.[1];
+  const name = String((error as any)?.name ?? '');
+  let reason = '处理异常';
+  if (status) reason = `HTTP ${status}`;
+  else if (/Permission denied|SecurityError|denied.*property/i.test(raw + name)) reason = 'PDF 窗口访问受限';
+  else if (/timeout|超时|AbortError/i.test(raw + name)) reason = '处理超时';
+  else if (/TextEncoder|crypto|digest/i.test(raw)) reason = '缓存指纹接口不可用';
+  else if (/NotFound|不存在|missing|not found/i.test(raw + name)) reason = '文件或页面不可用';
+  else if (/NoModificationAllowed|NotAllowed|NS_ERROR_FILE_ACCESS_DENIED|EACCES|permission/i.test(raw + name)) reason = '文件写入权限不足';
+  else if (/坐标/.test(raw)) reason = '标注坐标无效';
+  else if (/预览/.test(raw)) reason = 'PDF 预览无法初始化，可先打开此 PDF 后重试';
+  else if (/PDF 读取接口/.test(raw)) reason = '当前 Zotero 的 PDF 接口不可用';
+  else if (/空内容/.test(raw)) reason = '模型未返回识别文本';
+  else if (/未完整/.test(raw)) reason = '模型输出未完成';
+  else if (/JSON|格式|协议/.test(raw)) reason = '模型返回格式不匹配';
+  else if (/模型请求/.test(raw)) reason = '模型网络请求失败';
+  // Only fixed descriptions/status codes are exposed; never log arbitrary API errors or paths.
+  return `${stage}失败（${reason}）`;
+}
 export async function recognizeImages(images: string[], reference: string, settings: VisionSettings): Promise<string> {
   validateVisionSettings(settings);
   const endpoint = resolveVisionEndpoint(settings.endpoint);
@@ -87,7 +108,7 @@ export class AnnotationVision {
   private settings = getVisionSettings();
   private pdf = new PDFRegionReader();
   private opened = false;
-  private openError = false;
+  private openError: unknown;
   constructor(private vault: string, private existing: string, private attachment: any) {}
 
   async enhance(annotation: any): Promise<string | undefined> {
@@ -104,6 +125,7 @@ export class AnnotationVision {
     // A user-edited recognition block is authoritative, even when the source changes.
     if (previous !== undefined && previous !== cache?.block) return wrap(previous);
     let imageLinks = '';
+    let stage = '缓存指纹';
     try {
       const source = await fingerprint([PROMPT_VERSION, annotation.annotationText, annotation.annotationPosition,
         annotation.annotationType, annotation.getTags?.(), this.attachment.key,
@@ -113,11 +135,13 @@ export class AnnotationVision {
         if (typeof cache.block === 'string' && cache.images?.length
           && (await Promise.all(cache.images.map((path: string) => IOUtils.exists(PathUtils.join(this.vault, ...path.split('/')))))).every(Boolean)) return wrap(cache.block);
       }
+      stage = '标注坐标读取';
       const regions = annotationRegions(annotation);
-      if (this.openError) throw new Error('PDF 预览不可用');
+      stage = 'PDF 读取';
+      if (this.openError) throw this.openError;
       if (!this.opened) {
         try { await this.pdf.open(this.attachment); this.opened = true; }
-        catch (error) { this.openError = true; throw error; }
+        catch (error) { this.openError = error; throw error; }
       }
       const tags = (annotation.getTags?.() ?? []).map((tag: any) => String(tag.tag).toLowerCase());
       let required = annotation.annotationType === 'image' || hasMathText(String(annotation.annotationText || ''))
@@ -128,15 +152,19 @@ export class AnnotationVision {
         catch { required = true; } // Inspection failure is not proof of plain text.
       }
       if (!required) {
+        stage = '缓存保存';
         await ensureDir(cacheDir);
         await writeText(cachePath, JSON.stringify({ fingerprint: source, plain: true }));
         return undefined;
       }
       const images: string[] = [], paths: string[] = [];
       const folder = '_zotero-annotation-images';
+      stage = '截图目录创建';
       await ensureDir(PathUtils.join(this.vault, folder));
       for (const region of regions) {
+        stage = 'PDF 截图';
         const image = await this.pdf.capture(region);
+        stage = '截图保存';
         const path = `${folder}/${id}-${source.slice(0, 16)}-p${region.pageIndex + 1}.png`;
         const raw = Zotero.getMainWindow().atob(image.split(',')[1]);
         const bytes = Uint8Array.from(raw, (char: string) => char.charCodeAt(0));
@@ -145,15 +173,19 @@ export class AnnotationVision {
         images.push(image); paths.push(path);
       }
       imageLinks = paths.map(path => `![[${path}]]`).join('\n\n');
+      stage = '模型识别';
       const markdown = await recognizeImages(images, String(annotation.annotationText || ''), this.settings);
       const block = `${markdown}\n\n原文截图（请核对公式与上下标）：\n\n${imageLinks}`;
+      stage = '缓存保存';
       await ensureDir(cacheDir);
       await writeText(cachePath, JSON.stringify({ fingerprint: source, block, images: paths }, null, 2));
       return wrap(block);
-    } catch {
+    } catch (error) {
+      const detail = recognitionFailure(stage, error);
+      Zotero.debug?.(`Obsidian Sync vision ${id}: ${detail}`);
       // Keep the last good result on transient failure; don't replace it with degraded text.
-      if (previous !== undefined) return wrap(previous) + '\n\n【公式识别未更新：请检查模型设置、网络或 PDF 后重试同步】';
-      return `${String(annotation.annotationText || '').replace(/</g, '&lt;').replace(/>/g, '&gt;')}\n\n【公式/上下标待识别：请检查模型设置、网络或 PDF 后重试同步】${imageLinks ? '\n\n' + imageLinks : ''}`;
+      if (previous !== undefined) return wrap(previous) + `\n\n【公式识别未更新：${detail}；请重试同步】`;
+      return `${String(annotation.annotationText || '').replace(/</g, '&lt;').replace(/>/g, '&gt;')}\n\n【公式/上下标待识别：${detail}；请重试同步】${imageLinks ? '\n\n' + imageLinks : ''}`;
     }
   }
   close(): void { this.pdf.close(); }

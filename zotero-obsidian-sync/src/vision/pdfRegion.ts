@@ -61,26 +61,53 @@ export class PDFRegionReader {
   private browser: any;
   private reader: any;
   private pdf: any;
+  private pdfWindow: any;
+  private ownsReader = false;
   private pages = new Map<number, any>();
   private texts = new Map<number, any[]>();
   async open(attachment: any): Promise<void> {
     const win = Zotero.getMainWindow();
     if (!(Zotero as any).Reader?.openPreview || !win?.document) throw new Error('当前 Zotero 无法创建 PDF 预览');
+    // Reuse a fully initialized reader without selecting tabs or changing its location.
+    const existing = (Zotero as any).Reader._readers?.find((reader: any) =>
+      reader.itemID === attachment.id && !reader._isTabClosed
+      && reader._internalReader?._primaryView?._iframeWindow?.PDFViewerApplication?.pdfDocument);
+    if (existing) {
+      this.reader = existing;
+      this.bindPDF();
+      return;
+    }
     this.browser = win.document.createXULElement('browser');
     this.browser.setAttribute('type', 'content');
     this.browser.setAttribute('style', 'position:fixed;left:-10000px;top:0;width:1000px;height:800px;');
-    this.browser.setAttribute('src', 'resource://zotero/reader/reader.html');
+    this.browser.setAttribute('remote', 'false');
+    const browser = this.browser;
     const loaded = new Promise<void>(resolve => {
       this.browser.addEventListener('load', (event: any) => {
-        if (event.target === this.browser?.contentDocument) resolve();
+        if (event.target === browser.contentDocument
+          && browser.contentDocument?.documentURI === 'resource://zotero/reader/reader.html') resolve();
       }, true);
     });
     win.document.documentElement.appendChild(this.browser);
+    this.browser.setAttribute('src', 'resource://zotero/reader/reader.html');
     await withTimeout(loaded, 20000);
     this.reader = await (Zotero as any).Reader.openPreview(attachment.id, this.browser);
+    this.ownsReader = true;
     if (!await withTimeout(this.reader._open({}), 30000)) throw new Error('无法打开 PDF 预览');
-    this.pdf = this.reader._internalReader?._primaryView?._iframeWindow?.PDFViewerApplication?.pdfDocument;
+    this.bindPDF();
+  }
+  private bindPDF(): void {
+    const win = this.reader._internalReader?._primaryView?._iframeWindow;
+    this.pdfWindow = win?.wrappedJSObject ?? win;
+    this.pdf = this.pdfWindow?.PDFViewerApplication?.pdfDocument;
     if (!this.pdf) throw new Error('当前 Zotero PDF 读取接口不可用');
+  }
+  /** Content PDF.js cannot read privileged chrome objects across Gecko compartments. */
+  private options(values: Record<string, any>): any {
+    const win = this.pdfWindow;
+    const result = new win.Object();
+    for (const [key, value] of Object.entries(values)) result[key] = value;
+    return result;
   }
   private async page(index: number): Promise<any> {
     if (!this.pages.has(index)) this.pages.set(index, await withTimeout(this.pdf.getPage(index + 1), 20000));
@@ -104,16 +131,17 @@ export class PDFRegionReader {
       Math.min(py2, Math.max(...rects.map(r => r[3])) + 10)];
     if (bounds[2] <= bounds[0] || bounds[3] <= bounds[1]) throw new Error('标注坐标超出 PDF 页面');
     const scale = Math.min(3, 2400 / Math.max(bounds[2] - bounds[0], bounds[3] - bounds[1]));
-    const viewport = page.getViewport({ scale });
-    const r = viewport.convertToViewportRectangle(bounds);
+    const viewport = page.getViewport(this.options({ scale }));
+    const contentBounds = new this.pdfWindow.Array(...bounds);
+    const r = viewport.convertToViewportRectangle(contentBounds);
     const x = Math.min(r[0], r[2]), y = Math.min(r[1], r[3]);
-    const doc = this.reader._internalReader._primaryView._iframeWindow.document;
+    const doc = this.pdfWindow.document;
     const canvas = doc.createElement('canvas');
     canvas.width = Math.ceil(Math.abs(r[2] - r[0]));
     canvas.height = Math.ceil(Math.abs(r[3] - r[1]));
-    const task = page.render({ canvasContext: canvas.getContext('2d'),
-      viewport: page.getViewport({ scale, offsetX: -x, offsetY: -y }),
-      annotationMode: 0, background: 'rgb(255,255,255)' });
+    const task = page.render(this.options({ canvasContext: canvas.getContext('2d'),
+      viewport: page.getViewport(this.options({ scale, offsetX: -x, offsetY: -y })),
+      annotationMode: 0, background: 'rgb(255,255,255)' }));
     try {
       await withTimeout(task.promise, 30000);
       return canvas.toDataURL('image/png');
@@ -121,9 +149,10 @@ export class PDFRegionReader {
     finally { canvas.width = canvas.height = 0; }
   }
   close(): void {
-    try { this.reader?.uninit(); } catch { /* Preview may be partially initialized. */ }
+    try { if (this.ownsReader) this.reader?.uninit(); } catch { /* Preview may be partially initialized. */ }
     this.browser?.remove();
-    this.browser = this.reader = this.pdf = undefined;
+    this.browser = this.reader = this.pdf = this.pdfWindow = undefined;
+    this.ownsReader = false;
     this.pages.clear(); this.texts.clear();
   }
 }

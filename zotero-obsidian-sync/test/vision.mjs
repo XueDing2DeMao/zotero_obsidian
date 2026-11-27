@@ -5,10 +5,11 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { webcrypto } from 'node:crypto';
+import vm from 'node:vm';
 const dir = await fs.mkdtemp(join(tmpdir(), 'zos-vision-'));
 try {
   await build({ stdin: { contents: `export * from './src/vision/pdfRegion'; export * from './src/vision/annotationVision'; export * from './src/vision/settings'; export * from './src/engine/annotations';`, resolveDir: process.cwd() }, bundle: true, format: 'esm', platform: 'browser', outfile: join(dir, 'vision.mjs') });
-  const { needsVision, hasMathText, annotationRegions, PDFRegionReader, AnnotationVision, recognizeImages, existingVisionBlock, validateVisionSettings, updateAnnotations } = await import(pathToFileURL(join(dir, 'vision.mjs')));
+  const { needsVision, hasMathText, annotationRegions, PDFRegionReader, AnnotationVision, recognizeImages, existingVisionBlock, validateVisionSettings, updateAnnotations, recognitionFailure } = await import(pathToFileURL(join(dir, 'vision.mjs')));
   const item = (str, x, y, size = 10, width = 10) => ({ str, transform: [size, 0, 0, size, x, y], width });
   const rects = [[0, 90, 150, 115]];
   assert.equal(needsVision([item('Normal text', 0, 100, 10, 100)], rects), false);
@@ -87,13 +88,28 @@ try {
   const realReader = new PDFRegionReader();
   let renderArgs, canvas;
   realReader.reader = { _internalReader: { _primaryView: { _iframeWindow: { document: { createElement: () => (canvas = { getContext: () => ({}), toDataURL: () => 'data:image/png;base64,eA==' }) } } } } };
-  realReader.pdf = { getPage: async () => ({ view: [0, 0, 600, 800], getViewport: args => ({ ...args, convertToViewportRectangle: r => [r[0]*args.scale, (800-r[1])*args.scale, r[2]*args.scale, (800-r[3])*args.scale] }), render: args => { renderArgs = args; return { promise: Promise.resolve(), cancel() {} }; } }) };
+  const contentRealm = vm.runInNewContext('({ Object, Array })');
+  realReader.pdfWindow = { ...contentRealm, document: realReader.reader._internalReader._primaryView._iframeWindow.document };
+  realReader.pdf = { getPage: async () => ({ view: [0, 0, 600, 800], getViewport: args => { assert.equal(Object.getPrototypeOf(args), contentRealm.Object.prototype, 'viewport options must belong to PDF realm'); return { ...args, convertToViewportRectangle: r => { assert.equal(Object.getPrototypeOf(r), contentRealm.Array.prototype); return [r[0]*args.scale, (800-r[1])*args.scale, r[2]*args.scale, (800-r[3])*args.scale]; } }; }, render: args => { assert.equal(Object.getPrototypeOf(args), contentRealm.Object.prototype, 'render options must belong to PDF realm'); renderArgs = args; return { promise: Promise.resolve(), cancel() {} }; } }) };
   assert.equal(await realReader.capture({ pageIndex: 0, rects: [[100, 100, 200, 120]] }), 'data:image/png;base64,eA==');
   assert.equal(renderArgs.viewport.offsetX, -276);
   assert.equal(renderArgs.viewport.offsetY, -2010);
   assert.equal(renderArgs.annotationMode, 0);
   assert.equal(canvas.width, 0, 'release canvas after render');
 
+  // Reusing an open reader must not close the user's PDF or create a preview.
+  let destroyedUserReader = false;
+  const livePDF = {};
+  const userReader = { itemID: 42, _internalReader: { _primaryView: { _iframeWindow: { PDFViewerApplication: { pdfDocument: livePDF } } } }, uninit() { destroyedUserReader = true; } };
+  win.document = {};
+  Zotero.Reader = { _readers: [userReader], openPreview() { throw new Error('must reuse open reader'); } };
+  const reused = new PDFRegionReader();
+  await reused.open({ id: 42 });
+  assert.equal(reused.pdf, livePDF);
+  reused.close();
+  assert.equal(destroyedUserReader, false);
+  assert.match(recognitionFailure('PDF 截图', new Error('Permission denied to access property scale')), /PDF 窗口访问受限/);
+  assert.equal(recognitionFailure('模型识别', new Error('secret test-key-never-saved')), '模型识别失败（处理异常）');
   PDFRegionReader.prototype.open = async function () { opens++; };
   PDFRegionReader.prototype.inspect = async function () { return false; };
   PDFRegionReader.prototype.capture = async function () { captures++; return 'data:image/png;base64,eA=='; };
@@ -130,7 +146,7 @@ try {
   assert.match(failed, /\$x_i\^2\$/);
   annotation.key = 'ANNOT002';
   const freshFailure = await updateAnnotations(original, paper, dir);
-  assert.match(freshFailure, /待识别/);
+  assert.match(freshFailure, /模型识别失败（HTTP 429）/);
   assert.match(freshFailure, /_zotero-annotation-images/);
   assert.ok(!freshFailure.includes('test-key-never-saved'));
   status = 200;
@@ -156,6 +172,18 @@ try {
   assert.match(withComment, /a &= b/);
   assert.ok(!withComment.includes('&amp;='));
   assert.match(withComment, /^> \$\$$/m);
+  prefs.set('extensions.obsidianSync.vision.enabled', true);
+  annotation.key = 'FAILPDF1'; annotation.annotationText = 'x2';
+  const beforePDFError = requests;
+  PDFRegionReader.prototype.open = async function () { throw new Error('无法打开 PDF 预览'); };
+  const pdfFailure = await updateAnnotations(original, paper, dir);
+  assert.match(pdfFailure, /PDF 读取失败/);
+  assert.equal(requests, beforePDFError, 'PDF failures occur before any API call');
+  PDFRegionReader.prototype.open = async function () {};
+  PDFRegionReader.prototype.capture = async function () { throw new Error('Permission denied to access property scale'); };
+  const cropFailure = await updateAnnotations(original, paper, dir);
+  assert.match(cropFailure, /PDF 截图失败（PDF 窗口访问受限）/);
+  assert.equal(requests, beforePDFError);
   assert.ok(closes > 0);
   console.log('✅ vision detection, PDF crops, API failures, cross-page math, caching and manual corrections passed');
 } finally { await fs.rm(dir, { recursive: true, force: true }); }
