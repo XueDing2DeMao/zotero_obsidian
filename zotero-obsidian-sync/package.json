@@ -1,6 +1,6 @@
 {
   "name": "zotero-obsidian-sync",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "Sync Zotero literature, annotations and highlights into Obsidian vault notes.",
   "private": true,
   "type": "module",
