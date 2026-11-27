@@ -197,12 +197,19 @@ export async function syncItemNote(
       stripVolatile(content) === stripVolatile(existing) ? 'unchanged' : 'updated';
   }
 
-  content = await updateAnnotations(content, item);
+  content = await updateAnnotations(content, item, vaultPath);
   if (existing && existingKey === item.key) {
     action = stripVolatile(content) === stripVolatile(existing) ? 'unchanged' : 'updated';
   }
   if (movedFrom) action = 'updated';
   if (action !== 'unchanged') {
+    // First vision update gets a complete, immutable pre-upgrade note backup.
+    if (existing && content.includes('<!-- zos:vision:')) {
+      const backupDir = PathUtils.join(vaultPath, '.zotero-obsidian-sync', 'pre-vision-backups');
+      await ensureDir(backupDir);
+      const backup = PathUtils.join(backupDir, `${libraryID}-${item.key}.md`);
+      if (!await exists(backup)) await IOUtils.writeUTF8(backup, existing, { noOverwrite: true });
+    }
     if (existing && existingKey === item.key && needsTemplateMigration(existing)) {
       const backupDir = PathUtils.join(vaultPath, '.zotero-obsidian-sync', 'template-v2-backups');
       await ensureDir(backupDir);
