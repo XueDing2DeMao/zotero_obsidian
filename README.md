@@ -2,7 +2,7 @@
 
 将 Zotero 文献、PDF 高亮与批注同步到 Obsidian，并保留个人手写笔记。**只需安装 Zotero 插件，无需安装 Obsidian 插件。**
 
-当前版本：**v1.2.1（1.2.1）**。
+当前版本：**v1.2.2（1.2.2）**。
 
 ## 功能
 
@@ -17,7 +17,7 @@
 
 ## 安装
 
-下载 [v1.2.1 安装包](zotero-obsidian-sync/zotero-obsidian-sync-v1.2.1.xpi)。在 GitHub 文件页面点击下载原始文件，保留 `.xpi` 扩展名，无需解压。
+下载 [v1.2.2 安装包](zotero-obsidian-sync/zotero-obsidian-sync-v1.2.2.xpi)。在 GitHub 文件页面点击下载原始文件，保留 `.xpi` 扩展名，无需解压。
 
 1. 打开 Zotero → **工具 → 插件**。
 2. 点击齿轮 → **从文件安装插件**，选择下载的 XPI。
@@ -193,7 +193,7 @@ npm run xpi
 
 ## 公式与上下标识别（v1.2）
 
-设置 → Obsidian 同步 → **公式与上下标识别**，填写 HTTPS Responses API 完整地址、图像输入模型和 API Key，可先点击“测试连接”：使用当前填写的配置发送一张内置示例图（会产生少量 API 用量），检查鉴权与图像输入，并显示密钥无效、权限不足、模型/地址错误、限流或网络错误等提示。无需先保存或开启识别，测试不会自动保存配置。通过后勾选启用并保存，再点击立即同步。默认关闭，因此升级不会自动发送文献。密钥仅存入本机 Zotero 偏好设置（未加密），不写入 Vault、缓存或安装包。
+设置 → Obsidian 同步 → **公式与上下标识别**，填写 HTTPS Responses 或 Chat Completions API 地址、图像输入模型和 API Key，可先点击“测试连接”：使用当前填写的配置发送一张内置示例图（会产生少量 API 用量），检查鉴权与图像输入，并显示密钥无效、权限不足、模型/地址错误、限流或网络错误等提示。无需先保存或开启识别，测试不会自动保存配置。通过后勾选启用并保存，再点击立即同步。默认关闭，因此升级不会自动发送文献。密钥仅存入本机 Zotero 偏好设置（未加密），不写入 Vault、缓存或安装包。
 
 - 对 PDF 高亮、下划线标注检查数学符号、疑似化学式、上下标字符，以及选区中文字字号和基线的变化；空文本层、不能可靠判断的排版也进入识别。普通文本直接同步。
 - 图片区域标注直接识别。漏检时可添加 `公式`、`上下标`、`math` 或 `latex` 标签强制识别。这是启发式检测，不保证所有公式都自动命中。
@@ -205,6 +205,14 @@ npm run xpi
 
 自动化测试覆盖几何检测、裁剪坐标、跨页输入、请求结构、失败回退、缓存失效和人工修改保护。尚未使用真实 API Key 验证端到端识别质量；PDF 预览使用 Zotero 内部接口，仍需在实际 Zotero 版本中验证。预览不可用时保留原标注并提示，不阻断其他文献同步。
 
+### 智谱配置示例
+
+- 地址：`https://open.bigmodel.cn/api/paas/v4/chat/completions`（也接受基础地址 `https://open.bigmodel.cn/api/paas/v4`）。`https://open.bigmodel.cn/api/v1` 会在发送前提示修正。
+- 模型：`glm-4.6v`，或账户可用且明确支持图像输入的模型；不根据模型编号推断视觉能力。
+- 插件按地址选择协议：`/responses` 使用 Responses，`/chat/completions` 使用 Chat Completions；OpenAI 官方 `/v1` 补全为 Responses，其他服务 `/v1` 补全为 Chat Completions。自定义网关请填写完整路径。
+- 不把思考过程当作识别结果；空内容、非 JSON、协议格式错误、未完成输出及服务业务错误均提示失败。
+- 参考：[智谱对话补全](https://docs.bigmodel.cn/api-reference/模型-api/对话补全)、[GLM-4.6V](https://docs.bigmodel.cn/cn/guide/models/vlm/glm-4.6v)。兼容性测试使用模拟响应，未使用用户密钥进行真实请求。
+
 ## v1.2 修改前的回退点
 
 - Git 标签：`backup/pre-vision-20261127`，提交 `6c6e8c8a0ad9ac7d0e0a3b20be67f4bf08dcebf1`。
@@ -214,6 +222,10 @@ npm run xpi
 - 可用 `git worktree add ../zotero_obsidian-pre-vision backup/pre-vision-20261127` 创建旧版本独立目录，不必丢弃当前修改。
 
 ## 版本记录
+
+### v1.2.2
+
+兼容智谱等服务的 Chat Completions 图像请求和返回格式，检查接口地址，细化非 JSON、协议不匹配和服务错误提示。
 
 ### v1.2.1
 

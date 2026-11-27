@@ -24,7 +24,7 @@ export function connectionErrorMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : '';
   const status = /HTTP (\d{3})/.exec(message)?.[1];
   const hints: Record<string, string> = {
-    '400': '请求不被接受，请检查接口是否支持 Responses API、模型是否支持图像输入',
+    '400': '请求不被接受，请检查接口协议是否匹配、模型是否支持图像输入',
     '401': 'API Key 无效或已过期',
     '403': '无访问权限，请检查账户、模型权限或服务限制',
     '404': '接口地址或模型不存在，请检查完整 API 地址和模型名',
