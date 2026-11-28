@@ -1,5 +1,6 @@
 import { getAnnotationCategories } from '../annotationCategories';
 import { AnnotationVision } from '../vision/annotationVision';
+import { formatChemicalSubscripts } from '../vision/scriptLayout';
 import { ANNOTATIONS_BEGIN, ANNOTATIONS_END } from '../template/noteTemplate';
 
 function escapeHTML(value: string): string {
@@ -97,7 +98,7 @@ export async function updateAnnotations(content: string, item: any, vaultPath?: 
         } else {
           if (recognized !== undefined && !/\$|<\/?(?:sup|sub)>/.test(String(a.annotationText || ''))) parts.push(recognized);
           else if (a.annotationText) {
-            parts.push(highlightMarkdown(String(a.annotationText), validColor ? color + '80' : 'transparent'));
+            parts.push(highlightMarkdown(formatChemicalSubscripts(String(a.annotationText)), validColor ? color + '80' : 'transparent'));
           }
           if (a.annotationComment) parts.push(commentMarkdown(String(a.annotationComment)));
         }

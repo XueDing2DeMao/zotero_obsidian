@@ -7,7 +7,7 @@ import {pathToFileURL} from 'node:url';
 const dir=await mkdtemp(join(tmpdir(),'zos-script-layout-'));
 try {
   await build({entryPoints:['src/vision/scriptLayout.ts'],bundle:true,format:'esm',outfile:join(dir,'layout.mjs')});
-  const {scriptHints,restoreVerifiedScripts}=await import(pathToFileURL(join(dir,'layout.mjs')));
+  const {scriptHints,restoreVerifiedScripts,formatChemicalSubscripts}=await import(pathToFileURL(join(dir,'layout.mjs')));
   const run=(str,x,y,size,width)=>({str,transform:[size,0,0,size,x,y],width});
   // Same small baseline displacement as the actual Xu paper (not an exaggerated mock).
   const runs=[run('The M',0,100,8.5,20),run('6',20,98.8,5.7,3),run('C carbide.',23,100,8.5,40)];
@@ -32,5 +32,16 @@ try {
   assert.equal(superscript[0].repair,false,'leave exponent vs citation distinction to vision');
   const water=scriptHints([run('H',0,100,10,5),run('2',5,98,6,3),run('O',8,100,10,6)],rects);
   assert.equal(restoreVerifiedScripts('H2O',water),'$H_{2}O$');
+  for (const subscript of ['LiC_{12}', 'LiC\\_{12}', 'LiC\\_\\{12\\}']) {
+    const expected = '$\\mathrm{LiC_{12}}$’s (002) plane';
+    assert.equal(formatChemicalSubscripts(subscript + '’s (002) plane'), expected);
+    assert.equal(formatChemicalSubscripts(expected), expected);
+  }
+  assert.equal(formatChemicalSubscripts('H_{2}O, Fe_{2}O_{3}.'), '$\\mathrm{H_{2}O}$, $\\mathrm{Fe_{2}O_{3}}$.');
+  for (const literal of [
+    'Figure 3b, LiC12, (002)', '$LiC_{12}$', '$$LiC_{12}$$', 'LiC<sub>12</sub>',
+    '`LiC_{12}`', '```md\nLiC_{12}\n```', '[[LiC_{12}]]', '[PDF](files/LiC_{12}.pdf)',
+    'file_LiC_{12}', 'LiC_{12}_data', 'sample_{12}', 'X_{12}^{2}', 'https://example.test/LiC_{12}',
+  ]) assert.equal(formatChemicalSubscripts(literal), literal);
   console.log('✅ subtle subscript geometry, formula repair, ambiguity, selection and existing formatting tests passed');
 } finally {await rm(dir,{recursive:true,force:true});}

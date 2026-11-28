@@ -58,6 +58,28 @@ export function scriptHints(items: any[], rects: number[][]): ScriptHint[] {
   return [...grouped.values()].slice(0, 64);
 }
 
+// Skip existing math, literal code, HTML tags and link targets when repairing prose.
+const protectedMarkup = new RegExp('(' + [
+  /```[\s\S]*?```|~~~[\s\S]*?~~~|``[^`]*``|`[^`\n]*`/,
+  /\$\$[\s\S]*?\$\$|(?<!\\)\$(?:\\.|[^$\\\n])+?\$|\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]/,
+  /<su[bp]>[\s\S]*?<\/su[bp]>|<[A-Za-z/!][^<>\n]*>/,
+  /\[\[[^\]\n]*\]\]|\]\([^\n)]*\)|\b(?:https?|file|obsidian|zotero):\/\/[^\s<>]+/,
+].map(pattern => pattern.source).join('|') + ')', 'g');
+
+// An explicit braced count supplies its own evidence, unlike an ordinary digit in LiC12.
+const chemicalSubscript = /(?<![A-Za-z0-9_\\/])(?:[A-Z][a-z]?)+(?:\\?_\\?\{\d+\\?\}(?:[A-Z][a-z]?)*)+(?![A-Za-z0-9_^\\])/g;
+
+export function formatChemicalSubscripts(markdown: string): string {
+  if (!/_\\?\{\d/.test(markdown)) return markdown;
+  return markdown.split(protectedMarkup).map((part, index) => {
+    if (index % 2) return part;
+    return part.replace(chemicalSubscript, formula => {
+      const tex = formula.replace(/\\([_{}])/g, '$1');
+      return `$\\mathrm{${tex}}$`;
+    });
+  }).join('');
+}
+
 /** Repair flattened output only for unambiguous, geometrically verified subscripts. */
 export function restoreVerifiedScripts(markdown: string, hints: ScriptHint[]): string {
   for (const hint of hints) {
@@ -66,7 +88,7 @@ export function restoreVerifiedScripts(markdown: string, hints: ScriptHint[]): s
     const token = new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, 'gu');
     // Existing mathematics/HTML scripts are preserved; an exactly flattened math
     // atom ($M6C$) is the one safe exception. Never nest dollar delimiters.
-    markdown = markdown.split(/(\$\$[\s\S]*?\$\$|(?<!\\)\$[^$\n]*?(?<!\\)\$|<su[bp]>[\s\S]*?<\/su[bp]>|\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\])/g)
+    markdown = markdown.split(protectedMarkup)
       .map((part, index) => {
         if (index % 2 === 0) return part.replace(token, () => `$${hint.latex}$`);
         if (part === `$${hint.plain}$`) return `$${hint.latex}$`;

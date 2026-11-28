@@ -146,6 +146,21 @@ try {
   assert.equal(await updateAnnotations(result, paper, dir, true), result);
   assert.equal(requests, before + 1, 'cached result avoids API calls');
   assert.equal(await updateAnnotations(result, paper, dir), result, 'normal sync preserves successful recognition');
+  const cachePath = join(dir, '.zotero-obsidian-sync/vision-cache/1-PDF00001-ANNOT001.json');
+  const savedCache = await fs.readFile(cachePath, 'utf8');
+  const cache = JSON.parse(savedCache);
+  const legacyBlock = cache.block.replace('$x_i^2$', 'LiC\\_{12}’s (002) plane');
+  const historical = result.replace('$x_i^2$', 'LiC\\_{12}’s (002) plane');
+  await fs.writeFile(cachePath, JSON.stringify({ ...cache, block: legacyBlock }));
+  const migrated = await updateAnnotations(historical, paper, dir);
+  assert.ok(migrated.includes('$\\mathrm{LiC_{12}}$’s (002) plane'));
+  assert.equal(await updateAnnotations(migrated, paper, dir, true), migrated, 'a repaired cache hit stays usable');
+  const edited = historical.replace('plane', 'plane (reviewed)');
+  assert.equal(await updateAnnotations(edited, paper, dir), edited, 'preserve an edited recognition block');
+  await fs.unlink(cachePath);
+  assert.equal(await updateAnnotations(historical, paper, dir), historical, 'without provenance the existing block wins');
+  await fs.writeFile(cachePath, savedCache);
+  assert.equal(requests, before + 1, 'local repairs avoid model requests');
   const staleWarning = ordinary.replace('<!-- zos:annotations:end -->', '> 【公式/上下标待识别：PDF 截图失败】\n<!-- zos:annotations:end -->');
   assert.ok(!(await updateAnnotations(staleWarning, paper, dir)).includes('待识别'), 'normal sync removes obsolete error messages');
 

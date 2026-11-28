@@ -1,7 +1,7 @@
 import { ensureDir, readText, writeText } from '../vault/fs';
 import { getVisionSettings, validateVisionSettings, resolveVisionEndpoint, VisionSettings } from './settings';
 import { annotationRegions, hasMathText, PDFRegionReader } from './pdfRegion';
-import { restoreVerifiedScripts, type ScriptHint } from './scriptLayout';
+import { formatChemicalSubscripts, restoreVerifiedScripts, type ScriptHint } from './scriptLayout';
 
 const PROMPT_VERSION = 2;
 export function recognitionFailure(stage: string, error: unknown): string {
@@ -96,7 +96,7 @@ export async function recognizeImages(images: string[], reference: string, setti
       // If another occurrence was not confirmed by layout, do not globally rewrite it.
       if (reference.split(hint.plain).length - 1 > hint.count) hint.repair = false;
     }
-    return restoreVerifiedScripts(cleaned, [...merged.values()]);
+    return restoreVerifiedScripts(formatChemicalSubscripts(cleaned), [...merged.values()]);
   } catch (error: any) {
     // Never surface request objects, headers, API keys, or response bodies to logs/notes.
     if (/^模型/.test(error?.message ?? '')) throw error;
@@ -131,14 +131,22 @@ export class AnnotationVision {
     if (!/^[\w-]+$/.test(id)) return undefined;
     const previous = existingVisionBlock(this.existing, id);
     const wrap = (block: string) => `<!-- zos:vision:${id}:start -->\n${block}\n<!-- zos:vision:${id}:end -->`;
-    if (!this.manualVision || !this.settings.enabled) return previous === undefined ? undefined : wrap(previous);
-    if (!['highlight', 'underline', 'image'].includes(annotation.annotationType) || !this.attachment.isPDFAttachment?.()) return undefined;
+    const useModel = this.manualVision && this.settings.enabled;
+    if (!useModel) {
+      if (previous === undefined) return undefined;
+      if (formatChemicalSubscripts(previous) === previous) return wrap(previous);
+    }
+    if (useModel && (!['highlight', 'underline', 'image'].includes(annotation.annotationType) || !this.attachment.isPDFAttachment?.())) return undefined;
     const cacheDir = PathUtils.join(this.vault, '.zotero-obsidian-sync', 'vision-cache');
     const cachePath = PathUtils.join(cacheDir, id + '.json');
     let cache: any;
     try { cache = JSON.parse(await readText(cachePath) || 'null'); } catch { /* A damaged cache is recoverable. */ }
     // A user-edited recognition block is authoritative, even when the source changes.
-    if (previous !== undefined && previous !== cache?.block) return wrap(previous);
+    const cachedBlock = typeof cache?.block === 'string' ? formatChemicalSubscripts(cache.block) : undefined;
+    if (previous !== undefined) {
+      if (previous !== cache?.block && previous !== cachedBlock) return wrap(previous);
+      if (!useModel) return wrap(cachedBlock ?? previous);
+    }
     let imageLinks = '';
     let stage = '缓存指纹';
     try {
@@ -147,8 +155,8 @@ export class AnnotationVision {
         await this.attachment.attachmentModificationTime, this.settings.endpoint, this.settings.model]);
       if (cache?.fingerprint === source) {
         if (cache.plain) return undefined;
-        if (typeof cache.block === 'string' && cache.images?.length
-          && (await Promise.all(cache.images.map((path: string) => IOUtils.exists(PathUtils.join(this.vault, ...path.split('/')))))).every(Boolean)) return wrap(cache.block);
+        if (cachedBlock !== undefined && cache.images?.length
+          && (await Promise.all(cache.images.map((path: string) => IOUtils.exists(PathUtils.join(this.vault, ...path.split('/')))))).every(Boolean)) return wrap(cachedBlock);
       }
       stage = '标注坐标读取';
       const regions = annotationRegions(annotation);
@@ -199,7 +207,7 @@ export class AnnotationVision {
       const detail = recognitionFailure(stage, error);
       Zotero.debug?.(`Obsidian Sync vision ${id}: ${detail}`);
       // Keep the last good result on transient failure; don't replace it with degraded text.
-      if (previous !== undefined) return wrap(previous) + `\n\n【公式识别未更新：${detail}；请点击“识别公式与上下标”重试】`;
+      if (previous !== undefined) return wrap(cachedBlock ?? previous) + `\n\n【公式识别未更新：${detail}；请点击“识别公式与上下标”重试】`;
       return `${String(annotation.annotationText || '').replace(/</g, '&lt;').replace(/>/g, '&gt;')}\n\n【公式/上下标待识别：${detail}；请点击“识别公式与上下标”重试】${imageLinks ? '\n\n' + imageLinks : ''}`;
     }
   }
