@@ -35,10 +35,10 @@ export class PrefsPane {
     this.boundPanes.add(pane);
 
     // Disclosure only changes presentation; form values and selections stay mounted.
-    for (const name of ['location', 'scope']) {
+    for (const name of ['sync', 'location', 'scope']) {
       const section = $(`zos-${name}-section`);
       const key = `extensions.obsidianSync.ui.${name}Expanded`;
-      section.open = Zotero.Prefs.get(key, true) !== false;
+      section.open = Zotero.Prefs.get(key, true) ?? (name !== 'sync');
       section.addEventListener('toggle', () => Zotero.Prefs.set(key, section.open, true));
     }
 
@@ -384,16 +384,27 @@ export class PrefsPane {
 
     const closeSync = $('zos-sync-on-pdf-close');
     closeSync.checked = syncOnPdfCloseEnabled();
-    closeSync.addEventListener('change', () => {
-      Zotero.Prefs.set('extensions.obsidianSync.syncOnPdfClose', closeSync.checked, true);
-      setStatus(closeSync.checked ? '关闭 PDF 时将同步当前文献。' : '关闭 PDF 时的同步已关闭。');
-    });
     const autoSync = $('zos-auto-sync');
     autoSync.checked = autoSyncEnabled();
     const interval = $('zos-auto-sync-minutes');
     interval.value = String(getAutoSyncMinutes());
     interval.max = String(MAX_AUTO_SYNC_MINUTES);
     interval.disabled = !autoSync.checked;
+    const summary = $('zos-sync-summary');
+    const updateSyncSummary = () => {
+      const modes: string[] = [];
+      if (autoSync.checked) modes.push(`每 ${getAutoSyncMinutes()} 分钟`);
+      if (closeSync.checked) modes.push('关闭 PDF 时同步');
+      const text = modes.join(' · ') || '仅手动同步';
+      summary.textContent = text;
+      summary.setAttribute('title', text);
+    };
+    updateSyncSummary();
+    closeSync.addEventListener('change', () => {
+      Zotero.Prefs.set('extensions.obsidianSync.syncOnPdfClose', closeSync.checked, true);
+      updateSyncSummary();
+      setStatus(closeSync.checked ? '关闭 PDF 时将同步当前文献。' : '关闭 PDF 时的同步已关闭。');
+    });
     interval.addEventListener('change', () => {
       const minutes = Number(interval.value);
       if (!validAutoSyncMinutes(minutes)) {
@@ -406,10 +417,12 @@ export class PrefsPane {
         this.delegate.onScheduleChanged();
       }
       setStatus(`自动同步间隔已设为 ${minutes} 分钟。`);
+      updateSyncSummary();
     });
     autoSync.addEventListener('change', () => {
       Zotero.Prefs.set('extensions.obsidianSync.autoSync', autoSync.checked, true);
       interval.disabled = !autoSync.checked;
+      updateSyncSummary();
       this.delegate.onScheduleChanged();
       setStatus(autoSync.checked ? '定时同步已开启' : '定时同步已暂停。');
     });

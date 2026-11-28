@@ -40,6 +40,7 @@
 #zotero-obsidian-sync-prefs details[open] > summary::after { transform: rotate(45deg); }
 #zotero-obsidian-sync-prefs details[open] > summary { border-bottom: 1px solid var(--zos-line); }
 #zotero-obsidian-sync-prefs .zos-summary-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#zotero-obsidian-sync-prefs #zos-sync-section[open] #zos-sync-summary { display: none; }
 #zotero-obsidian-sync-prefs #zos-scope-count { margin-left: auto; white-space: nowrap; }
 #zotero-obsidian-sync-prefs #zos-scope-section > summary::after { margin-left: 8px; }
 #zotero-obsidian-sync-prefs .zos-content { padding: 16px 0 20px; }
@@ -65,7 +66,8 @@
 @media (max-width: 440px) { #zotero-obsidian-sync-prefs .zos-field { grid-template-columns: 1fr; gap: 6px; } #zotero-obsidian-sync-prefs .zos-section { padding-left: 16px; padding-right: 16px; } #zotero-obsidian-sync-prefs .zos-summary-meta { max-width: 100px; } }
 </html:style>
 <html:p class="zos-intro">将文献与批注同步到你的知识库</html:p>
-<html:div class="zos-section zos-top">
+<html:details class="zos-section zos-top" id="zos-sync-section">
+<html:summary><html:span>同步方式</html:span><html:span id="zos-sync-summary" class="zos-muted zos-summary-meta" /></html:summary>
 <html:div class="zos-sync-row zos-timed-row">
   <html:label for="zos-auto-sync">定时自动同步</html:label>
   <html:input class="zos-toggle" type="checkbox" role="switch" id="zos-auto-sync" />
@@ -79,7 +81,7 @@
   <html:label for="zos-sync-on-pdf-close">关闭 PDF 后同步当前文献</html:label>
   <html:input class="zos-toggle" type="checkbox" role="switch" id="zos-sync-on-pdf-close" />
 </html:div>
-</html:div>
+</html:details>
 <html:details class="zos-section" id="zos-location-section" open="open">
 <html:summary><html:span>同步位置</html:span><html:span id="zos-vault-summary" class="zos-muted zos-summary-meta" /></html:summary>
 <html:div class="zos-content">
