@@ -1,5 +1,6 @@
 import { journalLabel, JournalRanks } from './journalMetrics';
 import { restoreItemNote } from './restorations';
+import type { ImageImportChange } from './annotationImages';
 import { updateAnnotations } from './annotations';
 /**
  * Item → note conversion and conflict-safe file placement.
@@ -130,6 +131,7 @@ export async function syncItemNote(
   state: StateStore,
   journalRanks?: JournalRanks,
   manualVision = false,
+  imageChange?: ImageImportChange,
 ): Promise<SyncedNoteResult> {
   await restoreItemNote(state, vaultPath, libraryID, item.key);
   const { data, primaryCollectionKey } = buildItemData(
@@ -198,7 +200,11 @@ export async function syncItemNote(
       stripVolatile(content) === stripVolatile(existing) ? 'unchanged' : 'updated';
   }
 
-  content = await updateAnnotations(content, item, vaultPath, manualVision);
+  content = await updateAnnotations(content, item, vaultPath, manualVision, {
+    notePath: abs,
+    previousNotePath: movedFrom ? absPath(vaultPath, movedFrom) : undefined,
+    change: imageChange,
+  });
   if (existing && existingKey === item.key) {
     action = stripVolatile(content) === stripVolatile(existing) ? 'unchanged' : 'updated';
   }
@@ -216,6 +222,10 @@ export async function syncItemNote(
       await ensureDir(backupDir);
       const backup = PathUtils.join(backupDir, `${libraryID}-${item.key}.md`);
       if (!await exists(backup)) await IOUtils.writeUTF8(backup, existing, { noOverwrite: true });
+    }
+    // Rendering an uncached figure can take seconds. Keep edits made in Obsidian during the render.
+    if (await readText(absPath(vaultPath, movedFrom ?? notePath)) !== existing) {
+      throw new Error('同步期间文献笔记已更改，请重新同步');
     }
     if (movedFrom) {
       await ensureDir(PathUtils.parent(abs));

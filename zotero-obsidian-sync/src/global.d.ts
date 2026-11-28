@@ -13,7 +13,7 @@ declare const ChromeUtils: any;
 declare const IOUtils: {
   stat(path: string): Promise<{ size: number }>;
   read(path: string, options?: { maxBytes?: number }): Promise<Uint8Array>;
-  write(path: string, data: Uint8Array, options?: { tmpPath?: string }): Promise<void>;
+  write(path: string, data: Uint8Array, options?: { mode?: 'create' | 'overwrite'; tmpPath?: string }): Promise<void>;
   exists(path: string): Promise<boolean>;
   getChildren(path: string): Promise<string[]>;
   readUTF8(path: string): Promise<string>;
@@ -72,6 +72,7 @@ interface ZoteroItem {
   getField(field: string, unformatted?: boolean, includeBaseMapped?: boolean): string;
   getCreators(): ZoteroCreator[];
   getTags(): ZoteroTag[];
+  getAttachments(): number[];
   getCollections(includeTrashed?: boolean): number[];
   isRegularItem(): boolean;
   isAnnotation(): boolean;
@@ -84,6 +85,8 @@ interface ZoteroItem {
   annotationComment?: string;
   annotationColor?: string;
   annotationPageLabel?: string;
+  annotationPosition?: string;
+  getAnnotations?(): ZoteroItem[];
   annotationSortIndex?: string;
   parentItemID?: number;
   topLevelItem?: ZoteroItem;
@@ -148,6 +151,7 @@ interface ZoteroGlobal {
     get(id: number): ZoteroCollection | undefined;
     getByLibrary(libraryID: number, recursive?: boolean, includeTrashed?: boolean): ZoteroCollection[];
   };
+  Annotations?: { getCacheImagePath(annotation: ZoteroItem): string };
   Libraries: {
     userLibraryID: number;
     get(libraryID: number): { id: number; name: string; type: string };

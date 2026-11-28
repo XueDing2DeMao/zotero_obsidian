@@ -22,6 +22,10 @@ for (const f of ['manifest.json', 'bootstrap.js', 'prefs.js', 'preferences.xhtml
   cpSync(f, `build/${f}`);
 }
 cpSync('content/pdf-capture', 'build/content/pdf-capture', { recursive: true });
+cpSync('../docs/致谢.md', 'build/CREDITS.md');
+mkdirSync('build/licenses', { recursive: true });
+cpSync('node_modules/yaml/LICENSE', 'build/licenses/yaml-LICENSE');
+cpSync('locale', 'build/locale', { recursive: true });
 cpSync('content/icons', 'build/content/icons', { recursive: true });
 await build({ entryPoints: ['src/vision/scriptLayout.ts'], bundle: true, format: 'esm',
   target: 'firefox128', outfile: 'build/content/pdf-capture/script-layout.mjs' });

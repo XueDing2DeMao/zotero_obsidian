@@ -4,7 +4,22 @@ import { getVisionSettings, validateVisionSettings } from './settings';
 import { ensureDir } from '../vault/fs';
 
 const SIDEBAR_CARD = '[data-sidebar-annotation-id]';
-const BUTTON = 'button.zos-recognize-annotation';
+const RECOGNIZE = 'button.zos-recognize-annotation';
+const IMPORT = 'button.zos-import-image';
+const BUTTON = RECOGNIZE + ', ' + IMPORT;
+
+export interface ReaderImageImports {
+  selected(attachmentID: number, annotationKey: string): Promise<boolean>;
+  change(attachmentID: number, annotationKey: string, include: boolean): Promise<void>;
+}
+
+function showImageSelection(button: HTMLButtonElement, selected: boolean): void {
+  button.disabled = false;
+  button.setAttribute('aria-pressed', String(selected));
+  button.textContent = selected ? '已导入 · 移除' : '导入到 Obsidian';
+  button.title = selected ? '从文献笔记移除嵌入，保留 PNG 文件' : '将这张图片及图注导入 Obsidian 文献笔记';
+  button.setAttribute('aria-label', button.title);
+}
 
 export class ReaderRecognitionAction {
   private active = new Map<string, Promise<void>>();
@@ -22,7 +37,7 @@ export class ReaderRecognitionAction {
     }
   }
   constructor(private onSaved: (parent: any) => Promise<string>,
-    private capture = captureAnnotationImages) {}
+    private capture = captureAnnotationImages, private imageImports?: ReaderImageImports) {}
   private createButton(doc: Document, attachmentID: number, annotationKey: string): HTMLButtonElement {
     const button = doc.createElement('button');
     button.type = 'button';
@@ -44,18 +59,62 @@ export class ReaderRecognitionAction {
     return button;
   }
 
+  private createImageButton(doc: Document, attachmentID: number, key: string): HTMLButtonElement {
+    const imports = this.imageImports!;
+    const id = `image-${attachmentID}-${key}`;
+    const button = doc.createElement('button');
+    button.type = 'button';
+    button.className = 'zos-import-image';
+    button.dataset.imageID = id;
+    button.style.cssText = 'font:inherit;font-size:11px;padding:0 3px;white-space:nowrap;cursor:pointer;';
+    showImageSelection(button, false);
+    button.disabled = true;
+    this.buttons.add(button);
+    // Read the saved selection even for restored readers and remounted cards.
+    const refresh = async () => {
+      await this.active.get(id);
+      const selected = await imports.selected(attachmentID, key);
+      if (button.disabled && !this.active.has(id)) showImageSelection(button, selected);
+    };
+    void refresh().catch(() => { if (button.disabled && !this.active.has(id)) showImageSelection(button, false); });
+    button.addEventListener('click', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (this.stopped || this.active.has(id) || button.disabled) return;
+      const include = button.getAttribute('aria-pressed') !== 'true';
+      const matching = () => [...this.buttons].filter(b => b.dataset.imageID === id);
+      for (const b of matching()) {
+        b.disabled = true;
+        b.textContent = include ? '正在导入…' : '正在移除…';
+      }
+      const work = imports.change(attachmentID, key, include).then(() => {
+        for (const b of matching()) showImageSelection(b, include);
+      }, error => {
+        for (const b of matching()) {
+          showImageSelection(b, !include);
+          b.title = String(error?.message ?? error);
+          b.setAttribute('aria-label', b.textContent + '。' + b.title);
+        }
+      }).finally(() => { this.active.delete(id); });
+      this.active.set(id, work);
+    });
+    return button;
+  }
+
   private fillCard(card: Element, attachmentID: number): void {
     const key = card.getAttribute('data-sidebar-annotation-id');
     const more = card.querySelector('header button.more');
     if (!key || !more) return;
+    const image = !!this.imageImports && !!card.querySelector('header .icon-image');
+    const text = !!card.querySelector('header .icon-highlight, header .icon-underline');
     const old = card.querySelector<HTMLButtonElement>(BUTTON);
-    const icon = card.querySelector('header .icon-highlight, header .icon-underline');
-    if (old && (old.dataset.recognitionID !== `${attachmentID}-${key}`
-      || card.querySelector('header .icon-note, header .icon-image, header .icon-text, header .icon-ink'))) {
-      old.remove();
-      this.buttons.delete(old);
-    }
-    if (icon && !card.querySelector(BUTTON)) more.before(this.createButton(card.ownerDocument, attachmentID, key));
+    if (old && ((image && old.dataset.imageID === `image-${attachmentID}-${key}`)
+      || (text && old.dataset.recognitionID === `${attachmentID}-${key}`))) return;
+    // A slot can exist before the reader inserts its type icon.
+    if (!image && !text && !card.querySelector('header .icon-note, header .icon-ink, header .icon-image, header .icon-text')) return;
+    if (old) { old.remove(); this.buttons.delete(old); }
+    if (image) more.before(this.createImageButton(card.ownerDocument, attachmentID, key));
+    else if (text) more.before(this.createButton(card.ownerDocument, attachmentID, key));
   }
 
   private watchSidebar(reader: any, doc: Document): void {
@@ -107,7 +166,7 @@ export class ReaderRecognitionAction {
   private handler = (event: any) => {
     const data = event.params?.annotation;
     if (this.stopped || !data?.id || event.reader?.type !== 'pdf'
-      || !['highlight', 'underline'].includes(data.type)) return;
+      || (!['highlight', 'underline'].includes(data.type) && !(data.type === 'image' && this.imageImports))) return;
     this.watchSidebar(event.reader, event.doc);
     const attachmentID = Number(event.reader.itemID);
     const card = event.doc.getElementById(`page_${data.id}`)?.closest(SIDEBAR_CARD);
@@ -116,7 +175,8 @@ export class ReaderRecognitionAction {
       if (card.querySelector(BUTTON)) return;
     }
     // Use the official slot when a reader version has different header markup.
-    event.append(this.createButton(event.doc, attachmentID, String(data.id)));
+    event.append(data.type === 'image' ? this.createImageButton(event.doc, attachmentID, String(data.id))
+      : this.createButton(event.doc, attachmentID, String(data.id)));
   };
 
   start(pluginID: string): void {

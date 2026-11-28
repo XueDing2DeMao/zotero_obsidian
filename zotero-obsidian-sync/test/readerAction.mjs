@@ -180,6 +180,39 @@ try {
   list.innerHTML = markup('AFTEREND','highlight');
   await settle();
   assert.equal(buttons().length,0,'stopping disconnects the observer');
+  let selected = false, imageCalls = 0;
+  let finishImport;
+  const images = new ReaderRecognitionAction(async () => '已同步', undefined, {
+    selected: async () => selected,
+    change: async (attachmentID, key, include) => {
+      assert.equal(attachmentID, 11);
+      assert.equal(key, 'IMAGE001');
+      imageCalls++;
+      await new Promise(resolve => { finishImport = resolve; });
+      selected = include;
+    },
+  });
+  list.innerHTML = markup('IMAGE001','image') + markup('NOTE0002','note');
+  images.start('plugin');
+  await settle();
+  const imageButton = () => list.querySelector('.zos-import-image');
+  assert.equal(imageButton().textContent, '导入到 Obsidian');
+  assert.equal(list.querySelectorAll('.zos-import-image').length, 1);
+  imageButton().click();
+  imageButton().click();
+  assert.equal(imageCalls, 1);
+  list.firstElementChild.outerHTML = markup('IMAGE001','image');
+  await settle();
+  assert.equal(imageButton().disabled, true);
+  finishImport(); await settle();
+  assert.equal(imageButton().getAttribute('aria-pressed'), 'true');
+  await images.stop(); images.start('plugin'); await settle();
+  assert.equal(imageButton().textContent, '已导入 · 移除');
+  imageButton().click(); finishImport(); await settle();
+  assert.equal(selected, false);
+  assert.equal(imageButton().textContent, '导入到 Obsidian');
+  await images.stop();
+  assert.equal(imageButton(), null);
   window.close();
   console.log('✅ existing and new PDF annotations keep one recognition button across selection and rerender');
   console.log('✅ excerpt replacement, comment preservation, concurrent edits, rollback, backup and Markdown sync passed');

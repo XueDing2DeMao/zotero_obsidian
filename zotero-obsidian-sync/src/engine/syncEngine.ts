@@ -1,3 +1,4 @@
+import type { ImageImportChange } from './annotationImages';
 import { loadJournalRanks } from './journalMetrics';
 import { ensureTagStyles } from '../template/tagStyles';
 /**
@@ -13,6 +14,7 @@ import { testVaultWritable } from '../vault/vaultStore';
 
 export interface SyncOptions {
   onlyItemKey?: string;
+  imageChange?: ImageImportChange;
   vaultPath: string;
   rootFolder: string;
   unfiledFolder: string;
@@ -167,6 +169,7 @@ export class SyncEngine {
           this.state,
           journalRanks,
           false,
+          target ? options.imageChange : undefined,
         );
         if (result.movedFrom) oldFolders.add(result.movedFrom.slice(0, result.movedFrom.lastIndexOf('/')));
         if (result.action === 'created') report.created++;

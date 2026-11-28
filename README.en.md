@@ -27,7 +27,7 @@ The plugin writes directly to your Obsidian vault. **No additional Obsidian plug
 </td>
 <td width="50%" valign="top">
 <h3>🖍️ Highlights with context</h3>
-<p>Group highlights by custom color meanings while keeping comments, tags, page numbers, and links to the source passage.</p>
+<p>Group highlights by color, detect captioned figures locally and embed selected figures together or a manually selected page region, and keep comments, tags, and links to the source passage.</p>
 </td>
 </tr>
 <tr>
@@ -70,3 +70,5 @@ For researchers who manage papers in Zotero and develop ideas in Obsidian: spend
 ---
 
 **Scope**: one-way note synchronization from Zotero to Obsidian for personal libraries. PDF attachments are not copied, and Obsidian edits are not written back to Zotero. Regular synchronization does not invoke a vision model.
+
+[Acknowledgements and third-party components](docs/致谢.md)

@@ -3,7 +3,12 @@ import { syncOnPdfCloseEnabled } from './prefsManager';
 
 // Reader edits can take a second to reach Zotero's annotation save transaction.
 const SAVE_DELAY_MS = 1200;
-const LABEL = '同步当前文献到 Obsidian';
+const LABEL = 'Obsidian · 同步或导入插图';
+
+type ReaderMenu = Element & {
+  openPopup(anchor: Element, position: string): void;
+  hidePopup(): void;
+};
 
 export class ReaderSync {
   private tabs = new Map<string, { itemID: number; reader?: { tabID: string } }>();
@@ -13,7 +18,8 @@ export class ReaderSync {
   private observerID: string | null = null;
   private stopped = true;
 
-  constructor(private syncPDF: (id: number, manual: boolean, win?: Window) => Promise<string>) {}
+  constructor(private syncPDF: (id: number, manual: boolean, win?: Window) => Promise<string>,
+    private importFigure: (itemID: number, doc: Document, signal: AbortSignal, win: Window) => Promise<void>) {}
 
   start(pluginID: string): void {
     this.stopped = false;
@@ -100,11 +106,13 @@ export class ReaderSync {
     button.className = 'toolbar-button zos-sync-current-pdf';
     button.title = LABEL;
     button.setAttribute('aria-label', LABEL);
+    button.setAttribute('aria-haspopup', 'menu');
+    button.setAttribute('aria-expanded', 'false');
     button.style.position = 'relative';
     const icon = doc.createElement('img');
     icon.src = pluginIcon;
     icon.alt = '';
-    icon.width = icon.height = 18;
+    icon.width = icon.height = 16;
     button.append(icon);
     const status = doc.createElement('span');
     status.setAttribute('aria-hidden', 'true');
@@ -113,38 +121,89 @@ export class ReaderSync {
     button.addEventListener('mousedown', event => {
       if (event.button === 0) event.preventDefault(); // Keep the current PDF selection/focus.
     });
-    button.addEventListener('click', async event => {
-      event.stopPropagation();
-      if (button.hasAttribute('aria-busy') || this.stopped) return;
+    const win = doc.defaultView!;
+    const controller = new win.AbortController();
+    let popup: ReaderMenu | null = null;
+
+    const run = async (action: 'sync' | 'figures') => {
+      if (controller.signal.aborted || button.hasAttribute('aria-busy')) return;
       button.setAttribute('aria-busy', 'true');
       button.setAttribute('aria-disabled', 'true');
-      button.title = '正在同步当前文献…';
+      button.title = action === 'sync' ? '正在同步当前文献…' : '正在打开插图侧栏…';
       status.textContent = '…';
+      let result = '';
       try {
-        // Allow the last edit in the reader to finish saving before exporting.
-        await new Promise(resolve => setTimeout(resolve, SAVE_DELAY_MS));
-        if (this.stopped) return;
-        button.title = await this.syncPDF(itemID, true, reader._window);
-        status.textContent = '✓';
-      } catch (e: any) {
-        button.title = String(e?.message ?? e);
+        if (action === 'sync') {
+          // Allow the last edit in the reader to finish saving before exporting.
+          await new Promise(resolve => setTimeout(resolve, SAVE_DELAY_MS));
+          if (controller.signal.aborted) return;
+          result = await this.syncPDF(itemID, true, reader._window);
+          status.textContent = '✓';
+        } else {
+          await this.importFigure(itemID, doc, controller.signal, reader._window);
+          status.textContent = '';
+        }
+      } catch (error: any) {
+        result = String(error?.message ?? error);
         status.textContent = '!';
       } finally {
         button.removeAttribute('aria-busy');
         button.removeAttribute('aria-disabled');
-        button.setAttribute('aria-label', LABEL + '。' + button.title);
+        button.title = result ? LABEL + '。' + result : LABEL;
       }
+    };
+
+    const openMenu = () => {
+      if (controller.signal.aborted || button.hasAttribute('aria-busy')) return;
+      if (popup?.isConnected) {
+        popup.hidePopup();
+        return;
+      }
+      // Use the current reader window even if this tab moved since it was mounted.
+      const hostDoc = (reader._window ?? Zotero.getMainWindow()).document;
+      const menu: ReaderMenu = hostDoc.createXULElement('menupopup');
+      menu.classList.add('zos-reader-menu');
+      for (const [action, label] of [['sync', '同步'], ['figures', '导入插图']] as const) {
+        const item = hostDoc.createXULElement('menuitem');
+        item.setAttribute('label', label);
+        item.addEventListener('command', () => void run(action));
+        menu.append(item);
+      }
+      menu.addEventListener('popuphidden', () => {
+        menu.remove();
+        if (popup === menu) {
+          popup = null;
+          button.setAttribute('aria-expanded', 'false');
+        }
+      }, { once: true });
+      (reader._popupset ?? hostDoc.documentElement).append(menu);
+      popup = menu;
+      button.setAttribute('aria-expanded', 'true');
+      menu.openPopup(button, 'after_start');
+    };
+    button.addEventListener('click', event => {
+      event.stopPropagation();
+      openMenu();
+    });
+    button.addEventListener('keydown', event => {
+      if (event.key !== 'ArrowDown') return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!popup?.isConnected) openMenu();
     });
     if (tools) tools.append(button);
     else append!(button);
-    const win = doc.defaultView;
     const cleanup = () => {
-      win?.removeEventListener('pagehide', cleanup);
+      win.removeEventListener('pagehide', cleanup);
+      controller.abort();
+      const menu = popup;
+      menu?.hidePopup();
+      menu?.remove();
       button.remove();
       this.buttons.delete(button);
     };
     this.buttons.set(button, cleanup);
-    win?.addEventListener('pagehide', cleanup);
+    win.addEventListener('pagehide', cleanup);
   }
 
   stop(): void {

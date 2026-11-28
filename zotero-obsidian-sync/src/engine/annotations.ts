@@ -1,12 +1,10 @@
+import { escapeHTML, pdfCitation } from './pdfCitation';
+import { renderFigureImports } from './figureResults';
+import { ImageImportContext, readImageImports, renderImportedImage } from './annotationImages';
 import { getAnnotationCategories } from '../annotationCategories';
 import { AnnotationVision } from '../vision/annotationVision';
 import { formatChemicalSubscripts } from '../vision/scriptLayout';
 import { ANNOTATIONS_BEGIN, ANNOTATIONS_END } from '../template/noteTemplate';
-
-function escapeHTML(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
 
 /** Keep user-supplied LaTeX outside HTML spans so Obsidian can render it. */
 function commentMarkdown(value: string): string {
@@ -34,26 +32,6 @@ function highlightMarkdown(value: string, background: string): string {
     }).join('');
 }
 
-function citationLabel(item: any, page: string): string {
-  const creators = item.getCreators?.() ?? [];
-  const authors = creators.filter((c: any) => {
-    const type = c.creatorType || (c.creatorTypeID != null ? Zotero.CreatorTypes?.getName?.(c.creatorTypeID) : undefined);
-    return type === 'author';
-  });
-  // Untyped creators are accepted for older data, but editors/translators are not authors.
-  const source = authors.length ? authors : creators.filter((c: any) => !c.creatorType && c.creatorTypeID == null);
-  const names = source.map((c: any) => {
-    const last = String(c.lastName || c.name || '').trim();
-    const first = String(c.firstName || '').trim();
-    return /\p{Script=Han}/u.test(last) && (!first || /^[\p{Script=Han}\s·]+$/u.test(first))
-      ? (last + first).replace(/\s/g, '') : last || first;
-  }).filter(Boolean);
-  const author = names.length > 1 ? `${names[0]} et al.` : names[0] || String(item.getField?.('title') || '未知文献');
-  const year = String(item.getField?.('date') ?? '').match(/\b\d{4}\b/)?.[0];
-  return escapeHTML([author, year, page ? `p${page}` : ''].filter(Boolean).join(', '))
-    .replace(/[\\`*_{}\[\]]/g, '\\$&').replace(/\r?\n/g, ' ');
-}
-
 /** Annotation creation time; never substitute the sync time. */
 function annotationTime(value: unknown): string {
   const raw = String(value ?? '').trim();
@@ -65,7 +43,11 @@ function annotationTime(value: unknown): string {
 }
 
 /** Rebuild the managed block from live annotations, including removals. */
-export async function updateAnnotations(content: string, item: any, vaultPath?: string, manualVision = false): Promise<string> {
+export async function updateAnnotations(content: string, item: any, vaultPath?: string, manualVision = false,
+  images?: ImageImportContext): Promise<string> {
+  const imports = readImageImports(content);
+  const imageChange = images?.change && 'annotationKey' in images.change ? images.change : undefined;
+  let matchedImage = false;
   const lines = [ANNOTATIONS_BEGIN, '## 高亮与批注', ''];
   const categories = getAnnotationCategories();
   const groups = new Map<string, string[]>();
@@ -86,8 +68,16 @@ export async function updateAnnotations(content: string, item: any, vaultPath?: 
         const page = String(a.annotationPageLabel ?? '');
         let pageIndex = 0;
         try { pageIndex = JSON.parse(a.annotationPosition || '{}').pageIndex ?? 0; } catch { /* use first page */ }
-        const uri = `zotero://open-pdf/library/items/${attachment.key}?page=${Number(pageIndex) + 1}&annotation=${a.key}`;
         const parts: string[] = [];
+        if (a.annotationType === 'image' && images && attachment.isPDFAttachment?.()) {
+          const change = imageChange && imageChange.attachmentKey === attachment.key && imageChange.annotationKey === a.key
+            ? imageChange : undefined;
+          const previous = imports.get(attachment.key + '/' + a.key);
+          if (change) matchedImage = true;
+          if (change?.include ?? !!previous) {
+            parts.push(await renderImportedImage(images, attachment, a, previous, !!change));
+          }
+        }
         const recognized = await vision?.enhance(a);
         const validColor = /^#[0-9a-f]{6}$/i.test(String(a.annotationColor ?? ''));
         const color = validColor ? String(a.annotationColor) : 'currentColor';
@@ -110,7 +100,7 @@ export async function updateAnnotations(content: string, item: any, vaultPath?: 
             return `<a class="tag" href="obsidian://search?query=${encodeURIComponent(JSON.stringify(tag))}">#${escapeHTML(tag)}</a>`;
           }).join(' '));
         }
-        parts.push(`([${citationLabel(item, page)}](${uri}))`);
+        parts.push(pdfCitation(item, attachment.key, Number(pageIndex), page, a.key));
         const time = annotationTime(a.dateAdded);
         if (time) parts.push(`<span style="font-size:12px; color: #bdbdbd">${time}</span>`);
         // An invisible separator prevents consecutive Markdown quotes merging into one frame.
@@ -118,10 +108,12 @@ export async function updateAnnotations(content: string, item: any, vaultPath?: 
       }
     } finally { vision?.close(); }
   }
+  if (imageChange && !matchedImage) throw new Error('未找到所选 PDF 图片标注，请等待标注保存后重试');
   for (const [category, entries] of groups) {
     lines.push(`### ${category.replace(/[\\`*_{}\[\]<>#|]/g, '\\$&')}`, '', ...entries);
   }
   if (textEntries.length) lines.push('## 添加文本', '', ...textEntries);
+  if (images) lines.push(...await renderFigureImports(content, images, attachments, item));
   lines.push(ANNOTATIONS_END);
   const begin = content.indexOf(ANNOTATIONS_BEGIN);
   const end = content.indexOf(ANNOTATIONS_END, begin);
