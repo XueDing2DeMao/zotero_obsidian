@@ -1,3 +1,5 @@
+import { ReaderSync } from './readerSync';
+import { SyncNotices } from './syncNotices';
 import { ReaderRecognitionAction } from './vision/readerAction';
 import { syncRestoredNotes } from './engine/restorations';
 import { syncDeletedNotes } from './engine/deletions';
@@ -6,7 +8,7 @@ import { getSelectedCollectionKeys } from './syncScope';
  * Plugin orchestrator — attached to the global `Zotero.ObsidianSync`.
  */
 
-import { PluginPrefs, getPrefs, autoSyncEnabled } from './prefsManager';
+import { PluginPrefs, getPrefs, autoSyncEnabled, syncOnPdfCloseEnabled } from './prefsManager';
 import { PrefsPane } from './prefsPane';
 import { AutoSyncSchedule } from './autoSyncSchedule';
 import { SyncEngine, SyncReport, SyncProgress } from './engine/syncEngine';
@@ -25,6 +27,8 @@ export class ObsidianSyncAddon {
   };
   private readonly prefsPane!: PrefsPane;
   private readonly schedule = new AutoSyncSchedule(() => this.autoSync());
+  private readonly notices = new SyncNotices();
+  private readonly readerSync = new ReaderSync((id, manual, win) => this.syncReaderPDF(id, manual, win));
   private stopped = false;
   private activeSync: Promise<unknown> | null = null;
   private readonly state = new StateStore();
@@ -54,11 +58,12 @@ export class ObsidianSyncAddon {
     await this.state.load();
     this.schedule.start();
     this.readerRecognition.start(ctx.id);
+    this.readerSync.start(ctx.id);
   }
 
   onMainWindowLoad(window: any): void {
     addToolsMenuItem(window, () => {
-      this.syncAllFromPrefs().catch((e) => this.reportError(e));
+      this.syncAllFromPrefs().catch(e => Zotero.logError(e));
     });
   }
 
@@ -71,17 +76,51 @@ export class ObsidianSyncAddon {
   }
 
   async syncAll(prefs: PluginPrefs, ui: boolean, collectionKeys?: string[], onProgress?: (progress: SyncProgress) => void, onlyItemKey?: string): Promise<SyncReport> {
+    return this.runExclusive(() => {
+      const work = async () => {
+        if (ui && !onlyItemKey) await this.reconcileNotes(prefs.vaultPath, true);
+        return this.engine.syncAll({ ...prefs, collectionKeys, onProgress, onlyItemKey });
+      };
+      return ui || onlyItemKey ? this.notices.run(onlyItemKey ? '当前文献' : '所选分类', work,
+        typeof Services !== 'undefined' ? Services.focus?.activeWindow : undefined) : work();
+    });
+  }
+
+  private async syncReaderPDF(id: number, manual: boolean, win?: Window): Promise<string> {
+    const [file] = await Zotero.Items.getAsync([id]);
+    if (!file?.isPDFAttachment?.()) return '';
+    await Zotero.DB?.waitForTransaction();
     return this.runExclusive(async () => {
-      if (ui && !onlyItemKey) await this.reconcileNotes(prefs.vaultPath, true);
-      const report = await this.engine.syncAll({ ...prefs, collectionKeys, onProgress, onlyItemKey });
-      // The preferences pane already shows progress and results inline.
-      if (ui && !onProgress) this.showReport(report);
-      return report;
+      if (!manual && !syncOnPdfCloseEnabled()) return '';
+      const [parent] = file.parentItemID ? await Zotero.Items.getAsync([file.parentItemID]) : [];
+      const prefs = getPrefs();
+      const keys = getSelectedCollectionKeys();
+      let reason = '';
+      if (!parent?.isRegularItem() || parent.deleted || file.deleted) reason = '该 PDF 没有关联可同步的文献。';
+      else if (!prefs.vaultPath) reason = '请先在 Obsidian 同步设置中选择笔记库。';
+      else if (parent.libraryID !== Zotero.Libraries.userLibraryID ||
+        !parent.getCollections().some(id => keys.includes(Zotero.Collections.get(id)?.key ?? ''))) {
+        reason = '这篇文献不在所选同步分类中。';
+      }
+      if (reason) {
+        if (manual) {
+          this.notices.show(reason, win);
+          throw new Error(reason);
+        }
+        return reason;
+      }
+      const label = parent.getField('title') || '当前文献';
+      const report = await this.notices.run(label, () =>
+        this.engine.syncAll({ ...prefs, collectionKeys: keys, onlyItemKey: parent.key }), win);
+      if (report.errors.length) throw new Error(report.errors[0]);
+      return '已同步 · ' + label;
     });
   }
 
   private async runExclusive<T>(work: () => Promise<T>): Promise<T> {
-    if (this.activeSync) throw new Error('已有同步任务正在进行，请稍候。');
+    // A PDF can close during a full sync. Read its final edits once the writer is free.
+    while (this.activeSync) await this.activeSync.catch(() => {});
+    if (this.stopped) throw new Error('插件已停止同步。');
     const task = work();
     this.activeSync = task;
     try {
@@ -101,41 +140,25 @@ export class ObsidianSyncAddon {
     const prefs = getPrefs();
     if (!prefs.vaultPath) return;
     await this.runExclusive(async () => {
-      await this.reconcileNotes(prefs.vaultPath, false);
       const collectionKeys = getSelectedCollectionKeys();
-      if (this.stopped || !autoSyncEnabled() || !collectionKeys.length) return;
-      // Per-item failures are logged by the engine. The timer logs rejected runs.
-      await this.engine.syncAll({ ...prefs, collectionKeys });
+      if (!collectionKeys.length) {
+        await this.reconcileNotes(prefs.vaultPath, false);
+        return;
+      }
+      await this.notices.run('定时同步所选分类', async () => {
+        await this.reconcileNotes(prefs.vaultPath, false);
+        return this.engine.syncAll({ ...prefs, collectionKeys });
+      });
     });
-  }
-
-  showReport(report: SyncReport): void {
-    const pw = new Zotero.ProgressWindow({ closeOnClick: true });
-    pw.changeHeadline(report.errors.length ? 'Obsidian 同步完成（有失败项）' : 'Obsidian 同步完成');
-    pw.addDescription(
-      `共 ${report.total} 条 · 新建 ${report.created} · 更新 ${report.updated}` +
-        ` · 无变化 ${report.unchanged}` +
-        (report.errors.length ? ` · 错误 ${report.errors.length}` : ''),
-    );
-    if (report.errors.length) pw.addDescription(report.errors.slice(0, 3).join('；'));
-    pw.show();
-    pw.startCloseTimer(report.errors.length ? 15000 : 6000);
-  }
-
-  reportError(e: any): void {
-    Zotero.logError(e);
-    const pw = new Zotero.ProgressWindow({ closeOnClick: true });
-    pw.changeHeadline('Zotero → Obsidian 同步失败');
-    pw.addDescription(String(e?.message ?? e));
-    pw.show();
-    pw.startCloseTimer(10000);
   }
 
   async destroy(reason: any): Promise<void> {
     this.stopped = true;
     this.schedule.stop();
+    this.readerSync.stop();
     await this.readerRecognition.stop();
     await this.activeSync?.catch(() => {});
+    this.notices.stop();
     await this.state.flush();
     Zotero.debug(`ObsidianSync: shutdown (${reason})`);
     void this.ctx;

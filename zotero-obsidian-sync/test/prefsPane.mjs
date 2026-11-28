@@ -90,6 +90,8 @@ try {
   assert.equal(scheduleChanges, 0, 'other settings do not restart the timer');
   const interval = elements['zos-auto-sync-minutes'];
   const autoSync = elements['zos-auto-sync'];
+  const closeSync = elements['zos-sync-on-pdf-close'];
+  assert.equal(closeSync.checked, true);
   assert.equal(interval.value, '60');
   interval.value = '17';
   await interval.fire('change');
@@ -104,6 +106,10 @@ try {
   autoSync.checked = false;
   await autoSync.fire('change');
   assert.equal(interval.disabled, true);
+  assert.equal(closeSync.checked, true, 'pausing the timer keeps the close trigger independent');
+  closeSync.checked = false;
+  await closeSync.fire('change');
+  assert.equal(values.get('extensions.obsidianSync.syncOnPdfClose'), false);
   assert.equal(values.get('extensions.obsidianSync.autoSync'), false);
   autoSync.checked = true;
   await autoSync.fire('change');
@@ -116,6 +122,7 @@ try {
   pane.onPaneLoad(window);
   await settle();
   assert.equal(elements['zos-auto-sync-minutes'].value, '17');
+  assert.equal(elements['zos-sync-on-pdf-close'].checked, false);
   assert.equal(elements['zos-color-ffd400'].value, '研究贡献');
   elements['zos-color-ffd400'].value = '';
   await elements['zos-save-settings'].fire('click');

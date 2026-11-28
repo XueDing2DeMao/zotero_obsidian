@@ -33,6 +33,10 @@ export function autoSyncEnabled(): boolean {
   return Zotero.Prefs.get(`${PREFIX}autoSync`, true) !== false;
 }
 
+export function syncOnPdfCloseEnabled(): boolean {
+  return Zotero.Prefs.get(`${PREFIX}syncOnPdfClose`, true) !== false;
+}
+
 // Gecko timers accept signed 32-bit millisecond delays.
 export const MAX_AUTO_SYNC_MINUTES = Math.floor(0x7fffffff / 60_000);
 

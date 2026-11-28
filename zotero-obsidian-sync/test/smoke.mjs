@@ -139,6 +139,7 @@ globalThis.Zotero = {
   getMainWindow: () => null,
   getMainWindows: () => [],
   launchURL: () => {},
+  Notifier: { registerObserver: () => "reader-sync", unregisterObserver() {} },
   Prefs: {
     get: (name) => prefStore.get(name),
     set: (name, value) => prefStore.set(name, value),
@@ -431,7 +432,7 @@ await addon.autoSync();
 assert.ok(existsSync(join(scopedVault, 'Zotero/Other/2024_未知作者_Automatic other paper.md')));
 assert.ok(!existsSync(join(scopedVault, 'Zotero/Obsidian 测试/2024_未知作者_Paused import.md')));
 assert.ok(!progressWindows.some(w => w.headlines.some(h => h.includes('正在查找所选分类'))));
-assert.ok(progressWindows.some(w => w.headlines.includes('Obsidian 同步完成') && w.timeout === 6000));
+assert.equal(progressWindows.length, 0, 'manual reports use an in-window notice');
 const oldAttachments = items[0].getAttachments;
 items[0].getAttachments = () => { throw new Error('Simulated annotation read failure'); };
 const failedProgress = [];

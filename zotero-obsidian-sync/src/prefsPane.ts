@@ -13,7 +13,7 @@ import { DEFAULT_CATEGORIES, ANNOTATION_COLORS, getAnnotationCategories, saveAnn
  * listeners and persistence all happen here (runs in plugin scope).
  */
 
-import { getPrefs, setPref, PluginPrefs, autoSyncEnabled, getAutoSyncMinutes, validAutoSyncMinutes, MAX_AUTO_SYNC_MINUTES } from './prefsManager';
+import { getPrefs, setPref, PluginPrefs, autoSyncEnabled, syncOnPdfCloseEnabled, getAutoSyncMinutes, validAutoSyncMinutes, MAX_AUTO_SYNC_MINUTES } from './prefsManager';
 import { discoverVaults, testVaultWritable, VaultInfo } from './vault/vaultStore';
 import { SyncReport, SyncProgress } from './engine/syncEngine';
 
@@ -382,6 +382,12 @@ export class PrefsPane {
     };
     $('zos-sync-now').addEventListener('click', sync);
 
+    const closeSync = $('zos-sync-on-pdf-close');
+    closeSync.checked = syncOnPdfCloseEnabled();
+    closeSync.addEventListener('change', () => {
+      Zotero.Prefs.set('extensions.obsidianSync.syncOnPdfClose', closeSync.checked, true);
+      setStatus(closeSync.checked ? '关闭 PDF 时将同步当前文献。' : '关闭 PDF 时的同步已关闭。');
+    });
     const autoSync = $('zos-auto-sync');
     autoSync.checked = autoSyncEnabled();
     const interval = $('zos-auto-sync-minutes');
@@ -405,7 +411,7 @@ export class PrefsPane {
       Zotero.Prefs.set('extensions.obsidianSync.autoSync', autoSync.checked, true);
       interval.disabled = !autoSync.checked;
       this.delegate.onScheduleChanged();
-      setStatus(autoSync.checked ? '自动同步已开启' : '自动同步已暂停。');
+      setStatus(autoSync.checked ? '定时同步已开启' : '定时同步已暂停。');
     });
     const deletionPolicy = $('zos-deletion-policy');
     deletionPolicy.value = getDeletionPolicy();

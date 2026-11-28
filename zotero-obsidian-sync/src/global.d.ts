@@ -76,6 +76,7 @@ interface ZoteroItem {
   isRegularItem(): boolean;
   isAnnotation(): boolean;
   isAttachment(): boolean;
+  isPDFAttachment?(): boolean;
   isNote(): boolean;
   // annotation fields
   annotationType?: string;
@@ -129,6 +130,7 @@ interface ZoteroGlobal {
       stylesheets?: string[];
     }): Promise<any>;
   };
+  DB?: { waitForTransaction(): Promise<void> };
   Notifier: {
     registerObserver(
       observer: NotifierObserver,
@@ -171,3 +173,8 @@ interface ZoteroGlobal {
 declare const Zotero: ZoteroGlobal & { ObsidianSync?: any };
 
 declare module '*.css' { const css: string; export default css; }
+
+declare module '*.png' {
+  const url: string;
+  export default url;
+}

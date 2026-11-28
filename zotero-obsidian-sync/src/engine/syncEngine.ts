@@ -65,6 +65,11 @@ export class SyncEngine {
       }
     }
 
+    // Reader actions already know the item key. Avoid searching every selected collection.
+    const target = options.onlyItemKey ? await Zotero.Items.getByLibraryAndKeyAsync(libraryID, options.onlyItemKey) : undefined;
+    if (options.onlyItemKey && (!target || !target.isRegularItem() || target.deleted ||
+      (selectedKeys && !target.getCollections().some(id => tree.byID.has(id))))) return report;
+    const targetCollections = target ? new Set(target.getCollections()) : undefined;
     const oldFolders = new Set<string>();
     const protectedFolders = new Set<string>();
     const protect = (path: string) => {
@@ -75,7 +80,7 @@ export class SyncEngine {
     if (!selectedKeys) protect(joinVaultPath(options.rootFolder, options.unfiledFolder));
     for (const node of tree.byID.values()) {
       protect(node.path);
-      if (this.state.vaultPath === options.vaultPath) {
+      if ((!targetCollections || targetCollections.has(node.id)) && this.state.vaultPath === options.vaultPath) {
         const old = this.state.library(libraryID).collections[node.key]?.path;
         if (old && old !== node.path) oldFolders.add(old);
       }
@@ -109,31 +114,33 @@ export class SyncEngine {
     );
 
     // Query exactly the checked collections. Full paths were resolved before filtering.
-    const idSet = new Set<number>();
-    for (const key of selectedKeys ?? [undefined]) {
-      const search = new Zotero.Search();
-      search.libraryID = libraryID;
-      search.addCondition('noChildren', 'true');
-      if (key) {
-        search.addCondition('collection', 'is', key);
+    const items: ZoteroItem[] = target ? [target] : [];
+    if (!target) {
+      const idSet = new Set<number>();
+      for (const key of selectedKeys ?? [undefined]) {
+        const search = new Zotero.Search();
+        search.libraryID = libraryID;
+        search.addCondition('noChildren', 'true');
+        if (key) {
+          search.addCondition('collection', 'is', key);
+        }
+        for (const id of await search.search()) idSet.add(id);
       }
-      for (const id of await search.search()) idSet.add(id);
-    }
-    const items: ZoteroItem[] = [];
-    const ids = [...idSet];
-    for (let offset = 0; offset < ids.length; offset += 100) {
-      const batch = await Zotero.Items.getAsync(ids.slice(offset, offset + 100));
-      items.push(...batch.filter(item => item.isRegularItem() && !item.deleted
-        && (!options.onlyItemKey || item.key === options.onlyItemKey)
-        && (!selectedKeys || item.getCollections().some(id => tree.byID.has(id)))));
-      await new Promise(r => setTimeout(r, 0));
+      const ids = [...idSet];
+      for (let offset = 0; offset < ids.length; offset += 100) {
+        const batch = await Zotero.Items.getAsync(ids.slice(offset, offset + 100));
+        items.push(...batch.filter(item => item.isRegularItem() && !item.deleted
+          && (!selectedKeys || item.getCollections().some(id => tree.byID.has(id)))));
+        await new Promise(r => setTimeout(r, 0));
+      }
     }
     report.total = items.length;
     options.onProgress?.({ phase: 'syncing', processed: 0, total: items.length, title: '' });
 
     // Materialize every collection folder so the hierarchy is complete
-    // even before its items are written.
+    // even before its items are written. Reader actions only need the current item's folders.
     for (const node of tree.byID.values()) {
+      if (targetCollections && !targetCollections.has(node.id)) continue;
       await ensureFolderPath(
         options.vaultPath,
         node.path,

@@ -57,8 +57,9 @@
 </html:style>
 <html:p class="zos-intro">将文献与批注同步到你的知识库</html:p>
 <html:div class="zos-section zos-top">
-<html:label class="zos-switch"><html:span>自动同步</html:span><html:input type="checkbox" role="switch" id="zos-auto-sync" /></html:label>
+<html:label class="zos-switch"><html:span>定时自动同步</html:span><html:input type="checkbox" role="switch" id="zos-auto-sync" /></html:label>
 <html:div class="zos-field"><html:label for="zos-auto-sync-minutes">同步间隔（分钟）</html:label><html:input id="zos-auto-sync-minutes" type="number" min="1" step="1" required="required" /></html:div>
+<html:label class="zos-switch zos-card-footer"><html:span>关闭 PDF 后同步当前文献</html:span><html:input type="checkbox" role="switch" id="zos-sync-on-pdf-close" /></html:label>
 </html:div>
 <html:details class="zos-section" id="zos-location-section" open="open">
 <html:summary><html:span>同步位置</html:span><html:span id="zos-vault-summary" class="zos-muted zos-summary-meta" /></html:summary>

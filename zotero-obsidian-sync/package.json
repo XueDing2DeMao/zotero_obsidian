@@ -1,12 +1,12 @@
 {
   "name": "zotero-obsidian-sync",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Sync Zotero literature, annotations and highlights into Obsidian vault notes.",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && node esbuild.config.mjs",
-    "test": "npm run build && node test/run.mjs && node test/smoke.mjs && node test/autoSyncSchedule.mjs && node test/prefsPane.mjs && node test/deletions.mjs && node test/annotations.mjs && node test/styles.mjs && node test/journalMetrics.mjs && node test/vision.mjs && node test/readerAction.mjs && node test/captureAnnotation.mjs && node test/scriptLayout.mjs && node test/providers.mjs",
+    "test": "npm run build && node test/run.mjs && node test/smoke.mjs && node test/autoSyncSchedule.mjs && node test/readerSync.mjs && node test/prefsPane.mjs && node test/deletions.mjs && node test/annotations.mjs && node test/styles.mjs && node test/journalMetrics.mjs && node test/vision.mjs && node test/readerAction.mjs && node test/captureAnnotation.mjs && node test/scriptLayout.mjs && node test/providers.mjs",
     "xpi": "npm run build && rm -f zotero-obsidian-sync.xpi && cd build && zip -qr ../zotero-obsidian-sync.xpi ."
   },
   "devDependencies": {
