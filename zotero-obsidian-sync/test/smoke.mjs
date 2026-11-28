@@ -127,7 +127,6 @@ const items = [
 ];
 
 const prefStore = new Map();
-let notifier;
 const progressWindows = [];
 
 globalThis.Zotero = {
@@ -145,10 +144,6 @@ globalThis.Zotero = {
     set: (name, value) => prefStore.set(name, value),
   },
   PreferencePanes: { register: async () => {} },
-  Notifier: {
-    registerObserver: (observer, types) => { assert.ok(types.includes('item-tag')); notifier = observer; return 'stub-observer'; },
-    unregisterObserver: () => {},
-  },
   Items: { getAsync: async (ids) => items.filter((i) => ids.includes(i.id)), getByLibraryAndKeyAsync: async (libraryID, key) => items.find(i => i.key === key) || false },
   Collections: { get: (id) => collections.find((c) => c.id === id), getByLibrary: (_, recursive = false) => recursive ? collections : collections.filter(c => !c.parentID) },
   Libraries: {
@@ -341,7 +336,7 @@ assert.equal(emptyProgress.at(-1).phase, 'done');
 assert.equal(emptyProgress.at(-1).total, 0);
 console.log('✅ configurable scope, overlap, history and progress tests passed');
 
-// Real notification -> debounce -> scoped reconciliation -> annotation export.
+// Each scheduled run reconciles the latest library and annotation state.
 prefStore.set('extensions.obsidianSync.vaultPath', scopedVault);
 prefStore.set('extensions.obsidianSync.collectionKeys', JSON.stringify(['COLL0001', 'COLL0002']));
 let annotationTags = [{ tag: '待引用' }, { tag: '方法创新' }, { tag: 'two words' }];
@@ -352,11 +347,8 @@ const originalGet = Zotero.Items.getAsync;
 Zotero.Items.getAsync = async ids => [...await originalGet(ids), ...(ids.includes(500) ? [attachment] : [])];
 const noteFile = join(scopedVault, 'Zotero/Obsidian 测试/Transformer/2024_Vaswani_Attention Is All You Need.md');
 writeFileSync(noteFile, readFileSync(noteFile, 'utf8').replace('## 我的笔记', '## 我的笔记\nKeep my personal text'));
-const pause = () => new Promise(resolve => setTimeout(resolve, 1800));
 const beforeAutoUI = progressWindows.length;
-notifier.notify('add', 'item', [500]);
-notifier.notify('modify', 'item', [501]);
-await pause();
+await addon.autoSync();
 assert.equal(progressWindows.length, beforeAutoUI, 'background updates do not open progress or success windows');
 await addon.autoSync();
 assert.equal(progressWindows.length, beforeAutoUI, 'unchanged background sync is silent');
@@ -373,37 +365,30 @@ assert.ok(annotated.includes('obsidian://search?query='));
 assert.ok(annotated.includes('page=2&annotation=ANNO0001'));
 assert.ok(annotated.includes('Keep my personal text'));
 annotations[0].annotationComment = 'Edited comment';
-notifier.notify('modify', 'item', [501]);
-await pause();
+await addon.autoSync();
 annotated = readFileSync(noteFile, 'utf8');
 assert.ok(annotated.includes('Edited comment'));
 assert.ok(!annotated.includes('My comment'));
 annotationTags = [{ tag: '已引用' }];
-notifier.notify('modify', 'item-tag', ['501-1']);
-await pause();
+await addon.autoSync();
 annotated = readFileSync(noteFile, 'utf8');
 assert.ok(annotated.includes('#已引用'));
 assert.ok(!annotated.includes('#待引用'));
 prefStore.set('extensions.obsidianSync.annotationCategories', JSON.stringify({ '#ffd400': '研究贡献', '#ff6666': '局限性' }));
-// The settings save button schedules this same observer (tested in prefsPane.mjs).
-addon.events.schedule();
-await pause();
+await addon.autoSync();
 annotated = readFileSync(noteFile, 'utf8');
 assert.ok(annotated.includes('### 研究贡献'));
 assert.ok(!annotated.includes('### 创新点'));
 annotations[0].annotationColor = '#ff6666';
-notifier.notify('modify', 'item', [501]);
-await pause();
+await addon.autoSync();
 annotated = readFileSync(noteFile, 'utf8');
 assert.ok(annotated.includes('### 局限性'));
 assert.ok(!annotated.includes('### 研究贡献'));
 annotations[0].annotationColor = '#123456';
-notifier.notify('modify', 'item', [501]);
-await pause();
+await addon.autoSync();
 assert.ok(readFileSync(noteFile, 'utf8').includes('### 未分类'));
 annotations.push({ key: 'TEXT0001', annotationType: 'text', annotationComment: 'First free text\nSecond line <example>', annotationColor: '#2ea8e5', annotationPageLabel: '3', annotationPosition: '{"pageIndex":2}', annotationSortIndex: '00002', getTags: () => [{ tag: '文字注释' }] });
-notifier.notify('add', 'item', [502]);
-await pause();
+await addon.autoSync();
 annotated = readFileSync(noteFile, 'utf8');
 const textSection = annotated.split('## 添加文本\n')[1];
 assert.ok(textSection.includes('First free text<br />Second line &lt;example&gt;'));
@@ -413,16 +398,14 @@ assert.ok(textSection.includes('page=3&annotation=TEXT0001'));
 assert.ok(!annotated.split('## 添加文本\n')[0].includes('First free text'));
 annotations[1].annotationComment = 'Updated free text';
 annotations[1].annotationColor = '#ff6666';
-notifier.notify('modify', 'item', [502]);
-await pause();
+await addon.autoSync();
 annotated = readFileSync(noteFile, 'utf8');
 assert.ok(annotated.includes('Updated free text'));
 assert.ok(annotated.includes('color: #ff6666'));
 assert.ok(!annotated.includes('First free text'));
 assert.ok(annotated.includes('Keep my personal text'));
 annotations = [];
-notifier.notify('delete', 'item', [501]);
-await pause();
+await addon.autoSync();
 annotated = readFileSync(noteFile, 'utf8');
 assert.ok(!annotated.includes('First highlight'));
 assert.ok(!annotated.includes('Updated free text'));
@@ -430,13 +413,11 @@ assert.ok(!annotated.includes('## 添加文本\n'));
 assert.ok(annotated.includes('Keep my personal text'));
 const added = makeItem('NEW00001', 600, { title: 'New import' }, [], [11], 1);
 items.push(added);
-notifier.notify('add', 'collection-item', ['11-600']);
-await pause();
+await addon.autoSync();
 assert.ok(existsSync(join(scopedVault, 'Zotero/Obsidian 测试/2024_未知作者_New import.md')));
 prefStore.set('extensions.obsidianSync.autoSync', false);
 items.push(makeItem('NEW00002', 601, { title: 'Paused import' }, [], [11], 1));
-notifier.notify('add', 'item', [601]);
-await pause();
+await addon.autoSync();
 assert.ok(!existsSync(join(scopedVault, 'Zotero/Obsidian 测试/2024_未知作者_Paused import.md')));
 // Changing the selected scope changes both historical and automatic sync.
 prefStore.set('extensions.obsidianSync.autoSync', true);
@@ -446,25 +427,24 @@ const historical = await addon.syncAllFromPrefs();
 assert.equal(historical.total, 2);
 assert.ok(existsSync(join(scopedVault, 'Zotero/Other/2024_未知作者_Historical other paper.md')));
 items.push(makeItem('NEW00003', 701, { title: 'Automatic other paper' }, [], [99], 1));
-notifier.notify('add', 'collection-item', ['99-701']);
-await pause();
+await addon.autoSync();
 assert.ok(existsSync(join(scopedVault, 'Zotero/Other/2024_未知作者_Automatic other paper.md')));
 assert.ok(!existsSync(join(scopedVault, 'Zotero/Obsidian 测试/2024_未知作者_Paused import.md')));
-assert.ok(progressWindows.some(w => w.closed && w.headlines.some(h => /同步进度.*100%/.test(h))));
+assert.ok(!progressWindows.some(w => w.headlines.some(h => h.includes('正在查找所选分类'))));
 assert.ok(progressWindows.some(w => w.headlines.includes('Obsidian 同步完成') && w.timeout === 6000));
 const oldAttachments = items[0].getAttachments;
 items[0].getAttachments = () => { throw new Error('Simulated annotation read failure'); };
 const failedProgress = [];
+const windowsBeforeInline = progressWindows.length;
 const partial = await addon.syncAll(scopedPrefs, true, ['OTHER001'], p => failedProgress.push(p));
 assert.equal(partial.errors.length, 1);
 assert.equal(failedProgress.at(-1).processed, partial.total);
 assert.equal(failedProgress.at(-1).phase, 'done');
-assert.ok(progressWindows.some(w => w.headlines.includes('Obsidian 同步完成（有失败项）') && w.descriptions.some(d => d.includes('Simulated annotation read failure'))));
-const beforeAutoFailure = progressWindows.length;
+assert.equal(progressWindows.length, windowsBeforeInline, 'the settings pane reports errors inline');
 await addon.autoSync();
-assert.ok(progressWindows.slice(beforeAutoFailure).some(w => w.headlines.includes('Obsidian 同步完成（有失败项）')), 'background failures remain visible');
+assert.equal(progressWindows.length, windowsBeforeInline, 'scheduled failures never open windows');
 items[0].getAttachments = oldAttachments;
-// Deleting a synced top-level item prompts once and moves its complete note.
+// A scheduled sync leaves an unanswered deletion pending for the next manual sync.
 let deletionPrompts = 0;
 globalThis.Services = { prompt: {
   BUTTON_POS_0: 1, BUTTON_POS_1: 256, BUTTON_TITLE_IS_STRING: 127, BUTTON_POS_1_DEFAULT: 16777216,
@@ -473,26 +453,27 @@ globalThis.Services = { prompt: {
 const historyNotePath = join(scopedVault, 'Zotero/Other/2024_未知作者_Historical other paper.md');
 writeFileSync(historyNotePath, readFileSync(historyNotePath, 'utf8').replace('## 我的笔记', '## 我的笔记\nOriginal handwritten content to restore'));
 items.find(i => i.key === 'OLD00001').deleted = true;
-notifier.notify('trash', 'item', [700]);
-await pause();
+await addon.autoSync();
+assert.ok(existsSync(historyNotePath));
+assert.equal(deletionPrompts, 0);
+assert.equal(progressWindows.length, windowsBeforeInline);
+await addon.syncAllFromPrefs();
 assert.equal(deletionPrompts, 1);
 assert.equal(prefStore.get('extensions.obsidianSync.deletionPolicy'), 'trash');
 assert.ok(!existsSync(join(scopedVault, 'Zotero/Other/2024_未知作者_Historical other paper.md')));
 assert.ok(existsSync(join(scopedVault, '.trash')));
-notifier.notify('delete', 'item', [700]);
-await pause();
-assert.equal(deletionPrompts, 1, 'trash then permanent delete must not prompt twice');
+await addon.autoSync();
+assert.equal(deletionPrompts, 1, 'repeated ticks leave an already processed deletion alone');
 const deletedState = JSON.parse(readFileSync(join(dataDir, 'zotero-obsidian-sync', 'state.json'), 'utf8'));
 assert.ok(deletedState.libraries['1'].items.OLD00001.trashPath.startsWith('.trash/'));
 await addon.state.load(); // Restore uses persisted backup metadata, including after restart.
+const windowsBeforeRestore = progressWindows.length;
 items.find(i => i.key === 'OLD00001').deleted = false;
-notifier.notify('modify', 'item', [700]);
-await pause();
+await addon.autoSync();
 assert.ok(existsSync(historyNotePath));
 assert.ok(readFileSync(historyNotePath, 'utf8').includes('Original handwritten content to restore'));
-assert.ok(progressWindows.some(w => w.headlines.includes('Obsidian 原笔记已恢复')));
-notifier.notify('restore', 'item', [700]);
-await pause();
+assert.equal(progressWindows.length, windowsBeforeRestore, 'background restoration is silent');
+await addon.autoSync();
 assert.ok(readFileSync(historyNotePath, 'utf8').includes('Original handwritten content to restore'));
 // Collection rename/move and item reassignment relocate the complete original note.
 collections.push(
@@ -509,8 +490,7 @@ await addon.syncAllFromPrefs();
 let movingPath = join(scopedVault, 'Zotero/HierarchyRoot/Child/2024_未知作者_Moving paper.md');
 writeFileSync(movingPath, readFileSync(movingPath, 'utf8').replace('## 我的笔记', '## 我的笔记\nHandwritten content survives all moves'));
 collections.find(c => c.id === 210).name = 'RenamedRoot';
-notifier.notify('modify', 'collection', [210]);
-await pause();
+await addon.autoSync();
 let nextPath = join(scopedVault, 'Zotero/RenamedRoot/Child/2024_未知作者_Moving paper.md');
 assert.ok(!existsSync(movingPath));
 assert.ok(!existsSync(join(scopedVault, 'Zotero/HierarchyRoot')));
@@ -518,8 +498,7 @@ assert.ok(readFileSync(nextPath, 'utf8').includes('Handwritten content survives 
 // A separate user file must be left untouched when the collection moves.
 writeFileSync(join(dirname(nextPath), 'manual.md'), 'Unmanaged manual note');
 collections.find(c => c.id === 211).parentID = 212;
-notifier.notify('modify', 'collection', [211]);
-await pause();
+await addon.autoSync();
 movingPath = nextPath;
 nextPath = join(scopedVault, 'Zotero/Destination/Child/2024_未知作者_Moving paper.md');
 assert.ok(!existsSync(movingPath));
@@ -528,9 +507,7 @@ assert.ok(readFileSync(nextPath, 'utf8').includes('Handwritten content survives 
 // Moving the literature item itself uses the same pipeline; do not overwrite collisions.
 writeFileSync(join(scopedVault, 'Zotero/Destination/2024_未知作者_Moving paper.md'), 'Existing unrelated note');
 movingMembership = [212];
-notifier.notify('remove', 'collection-item', ['211-810']);
-notifier.notify('add', 'collection-item', ['212-810']);
-await pause();
+await addon.autoSync();
 assert.ok(!existsSync(nextPath));
 const movedNote = join(scopedVault, 'Zotero/Destination/2024_未知作者_Moving paper (MOVE0001).md');
 assert.ok(readFileSync(movedNote, 'utf8').includes('Handwritten content survives all moves'));
@@ -564,8 +541,7 @@ annotations = [{key:'BACK0001', annotationType:'highlight', annotationText:'Auth
 await addon.syncAllFromPrefs();
 assert.ok(readFileSync(correctedPath, 'utf8').includes('[Revised / title, 2025, p118]'));
 movingItem.getCreators = () => [{lastName:'Miner',creatorType:'author'}, {lastName:'Smith',creatorType:'author'}];
-notifier.notify('modify', 'item', [810]);
-await pause();
+await addon.autoSync();
 const authoredPath = join(scopedVault, 'Zotero/Destination/2025_Miner_Revised title.md');
 const authoredNote = readFileSync(authoredPath, 'utf8');
 assert.ok(!existsSync(correctedPath));

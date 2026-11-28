@@ -8,7 +8,7 @@
 #zotero-obsidian-sync-prefs .zos-top { padding: 16px 20px; }
 #zotero-obsidian-sync-prefs .zos-top .zos-switch { font-size: 16px; font-weight: 600; }
 #zotero-obsidian-sync-prefs .zos-field { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: center; gap: 16px; margin-top: 12px; }
-#zotero-obsidian-sync-prefs input:is([type="text"], [type="password"]),
+#zotero-obsidian-sync-prefs input:is([type="text"], [type="password"], [type="number"]),
 #zotero-obsidian-sync-prefs menulist { width: 100%; min-width: 0; height: var(--zos-control-height); min-height: var(--zos-control-height); margin: 0; padding: 0 10px; border: 1px solid var(--zos-line); border-radius: 8px; background: var(--zos-panel); color: inherit; font: inherit; }
 #zotero-obsidian-sync-prefs menulist { appearance: none; }
 #zotero-obsidian-sync-prefs button { width: 96px; flex: 0 0 auto; height: var(--zos-control-height); margin: 0; padding: 0 12px; border: 1px solid var(--zos-line); border-radius: 8px; background: var(--zos-panel); color: inherit; font: inherit; cursor: pointer; white-space: nowrap; }
@@ -56,7 +56,10 @@
 @media (max-width: 440px) { #zotero-obsidian-sync-prefs .zos-field { grid-template-columns: 1fr; gap: 6px; } #zotero-obsidian-sync-prefs .zos-section { padding-left: 16px; padding-right: 16px; } #zotero-obsidian-sync-prefs .zos-summary-meta { max-width: 100px; } }
 </html:style>
 <html:p class="zos-intro">将文献与批注同步到你的知识库</html:p>
-<html:div class="zos-section zos-top"><html:label class="zos-switch"><html:span>自动同步</html:span><html:input type="checkbox" role="switch" id="zos-auto-sync" /></html:label></html:div>
+<html:div class="zos-section zos-top">
+<html:label class="zos-switch"><html:span>自动同步</html:span><html:input type="checkbox" role="switch" id="zos-auto-sync" /></html:label>
+<html:div class="zos-field"><html:label for="zos-auto-sync-minutes">同步间隔（分钟）</html:label><html:input id="zos-auto-sync-minutes" type="number" min="1" step="1" required="required" /></html:div>
+</html:div>
 <html:details class="zos-section" id="zos-location-section" open="open">
 <html:summary><html:span>同步位置</html:span><html:span id="zos-vault-summary" class="zos-muted zos-summary-meta" /></html:summary>
 <html:div class="zos-content">
@@ -116,7 +119,7 @@
 </html:div></html:details>
 <html:details class="zos-section"><html:summary>删除与恢复</html:summary><html:div class="zos-content">
 <html:div class="zos-field"><html:label>删除文献时</html:label><menulist id="zos-deletion-policy" native="true" aria-label="删除文献时"><menupopup><menuitem label="每次询问" value="ask" /><menuitem label="同时移除对应笔记" value="trash" /><menuitem label="保留对应笔记" value="keep" /></menupopup></menulist></html:div>
-<html:p class="zos-muted">移除的笔记移入回收站；恢复文献时恢复笔记。</html:p>
+<html:p class="zos-muted">选择“每次询问”时，点击“立即同步”可确认待处理的删除。移除的笔记可从回收站恢复。</html:p>
 </html:div></html:details>
 <html:details class="zos-section"><html:summary>公式与上下标识别</html:summary><html:div class="zos-content">
 <html:label class="zos-switch"><html:span>允许手动调用视觉模型</html:span><html:input id="zos-vision-enabled" type="checkbox" role="switch" /></html:label>

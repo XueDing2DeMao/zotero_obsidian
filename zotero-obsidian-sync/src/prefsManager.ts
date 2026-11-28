@@ -32,3 +32,15 @@ export function setPref(name: keyof PluginPrefs, value: string | number): void {
 export function autoSyncEnabled(): boolean {
   return Zotero.Prefs.get(`${PREFIX}autoSync`, true) !== false;
 }
+
+// Gecko timers accept signed 32-bit millisecond delays.
+export const MAX_AUTO_SYNC_MINUTES = Math.floor(0x7fffffff / 60_000);
+
+export function validAutoSyncMinutes(minutes: number): boolean {
+  return Number.isInteger(minutes) && minutes >= 1 && minutes <= MAX_AUTO_SYNC_MINUTES;
+}
+
+export function getAutoSyncMinutes(): number {
+  const minutes = Number(Zotero.Prefs.get(`${PREFIX}autoSyncMinutes`, true));
+  return validAutoSyncMinutes(minutes) ? minutes : 60;
+}

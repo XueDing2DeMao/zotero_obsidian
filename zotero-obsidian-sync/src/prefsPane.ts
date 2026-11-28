@@ -13,12 +13,12 @@ import { DEFAULT_CATEGORIES, ANNOTATION_COLORS, getAnnotationCategories, saveAnn
  * listeners and persistence all happen here (runs in plugin scope).
  */
 
-import { getPrefs, setPref, PluginPrefs, autoSyncEnabled } from './prefsManager';
+import { getPrefs, setPref, PluginPrefs, autoSyncEnabled, getAutoSyncMinutes, validAutoSyncMinutes, MAX_AUTO_SYNC_MINUTES } from './prefsManager';
 import { discoverVaults, testVaultWritable, VaultInfo } from './vault/vaultStore';
 import { SyncReport, SyncProgress } from './engine/syncEngine';
 
 export interface PrefsPaneDelegate {
-  onCategoriesChanged(): void;
+  onScheduleChanged(): void;
   onSyncNow(prefs: PluginPrefs, onProgress?: (progress: SyncProgress) => void): Promise<SyncReport>;
 }
 
@@ -384,8 +384,27 @@ export class PrefsPane {
 
     const autoSync = $('zos-auto-sync');
     autoSync.checked = autoSyncEnabled();
+    const interval = $('zos-auto-sync-minutes');
+    interval.value = String(getAutoSyncMinutes());
+    interval.max = String(MAX_AUTO_SYNC_MINUTES);
+    interval.disabled = !autoSync.checked;
+    interval.addEventListener('change', () => {
+      const minutes = Number(interval.value);
+      if (!validAutoSyncMinutes(minutes)) {
+        interval.value = String(getAutoSyncMinutes());
+        setStatus(`同步间隔须为 1 至 ${MAX_AUTO_SYNC_MINUTES} 的整数，已保留原设置。`);
+        return;
+      }
+      if (minutes !== getAutoSyncMinutes()) {
+        Zotero.Prefs.set('extensions.obsidianSync.autoSyncMinutes', minutes, true);
+        this.delegate.onScheduleChanged();
+      }
+      setStatus(`自动同步间隔已设为 ${minutes} 分钟。`);
+    });
     autoSync.addEventListener('change', () => {
       Zotero.Prefs.set('extensions.obsidianSync.autoSync', autoSync.checked, true);
+      interval.disabled = !autoSync.checked;
+      this.delegate.onScheduleChanged();
       setStatus(autoSync.checked ? '自动同步已开启' : '自动同步已暂停。');
     });
     const deletionPolicy = $('zos-deletion-policy');
@@ -420,7 +439,6 @@ export class PrefsPane {
         next[color] = String($(`zos-color-${color.slice(1)}`).value ?? '').trim();
       }
       saveAnnotationCategories(next);
-      if (ANNOTATION_COLORS.some(([color]) => previous[color] !== next[color])) this.delegate.onCategoriesChanged();
     };
     $('zos-save-settings').addEventListener('click', () => {
       try {

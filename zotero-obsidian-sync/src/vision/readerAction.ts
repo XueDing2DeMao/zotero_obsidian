@@ -3,30 +3,28 @@ import { captureAnnotationImages } from './captureAnnotation';
 import { getVisionSettings, validateVisionSettings } from './settings';
 import { ensureDir } from '../vault/fs';
 
+const SIDEBAR_CARD = '[data-sidebar-annotation-id]';
+const BUTTON = 'button.zos-recognize-annotation';
+
 export class ReaderRecognitionAction {
   private active = new Map<string, Promise<void>>();
   private stopped = false;
   private buttons = new Set<HTMLButtonElement>();
+  private sidebars = new Map<Document, () => void>();
   private statuses = new Map<string, { text: string; title: string }>();
   private setStatus(id: string, text: string, title: string): void {
     this.statuses.set(id, { text, title });
     for (const button of this.buttons) {
       if (button.dataset.recognitionID !== id) continue;
-      button.textContent = text;
+      button.textContent = '𝑥₂' + text;
       button.title = title;
       button.setAttribute('aria-label', title);
     }
   }
   constructor(private onSaved: (parent: any) => Promise<string>,
     private capture = captureAnnotationImages) {}
-  private handler = (event: any) => {
-    const data = event.params?.annotation;
-    if (this.stopped || !data?.id || event.reader?.type !== 'pdf'
-      || !['highlight', 'underline'].includes(data.type)) return;
-    // Like Translate for Zotero: use the sidebar annotation ID, not global selection.
-    const attachmentID = Number(event.reader.itemID);
-    const annotationKey = String(data.id);
-    const button: HTMLButtonElement = event.doc.createElement('button');
+  private createButton(doc: Document, attachmentID: number, annotationKey: string): HTMLButtonElement {
+    const button = doc.createElement('button');
     button.type = 'button';
     button.className = 'icon zos-recognize-annotation';
     button.textContent = '𝑥₂';
@@ -40,19 +38,102 @@ export class ReaderRecognitionAction {
       e.stopPropagation();
       void this.run(attachmentID, annotationKey).catch(() => {});
     });
-    for (const old of this.buttons) if (!old.isConnected) this.buttons.delete(old);
     this.buttons.add(button);
     const status = this.statuses.get(button.dataset.recognitionID!);
     if (status) this.setStatus(button.dataset.recognitionID!, status.text, status.title);
-    event.append(button);
+    return button;
+  }
+
+  private fillCard(card: Element, attachmentID: number): void {
+    const key = card.getAttribute('data-sidebar-annotation-id');
+    const more = card.querySelector('header button.more');
+    if (!key || !more) return;
+    const old = card.querySelector<HTMLButtonElement>(BUTTON);
+    const icon = card.querySelector('header .icon-highlight, header .icon-underline');
+    if (old && (old.dataset.recognitionID !== `${attachmentID}-${key}`
+      || card.querySelector('header .icon-note, header .icon-image, header .icon-text, header .icon-ink'))) {
+      old.remove();
+      this.buttons.delete(old);
+    }
+    if (icon && !card.querySelector(BUTTON)) more.before(this.createButton(card.ownerDocument, attachmentID, key));
+  }
+
+  private watchSidebar(reader: any, doc: Document): void {
+    if (this.stopped || reader?.type !== 'pdf' || !doc || this.sidebars.has(doc)) return;
+    const root = doc.getElementById('reader-ui');
+    const win = doc.defaultView;
+    if (!root || !win) return;
+    const attachmentID = Number(reader.itemID);
+    const observer = new win.MutationObserver(records => {
+      const cards = new Set<Element>();
+      for (const record of records) {
+        const parent = (record.target as Element).closest?.(SIDEBAR_CARD);
+        if (parent) cards.add(parent);
+        else for (const node of record.addedNodes) {
+          if (node.nodeType !== 1) continue;
+          const el = node as Element;
+          if (el.matches(SIDEBAR_CARD)) cards.add(el);
+          else for (const card of el.querySelectorAll(SIDEBAR_CARD)) cards.add(card);
+        }
+      }
+      for (const card of cards) if (card.isConnected) this.fillCard(card, attachmentID);
+      if (records.some(record => record.removedNodes.length)) {
+        for (const button of this.buttons) if (!button.isConnected) this.buttons.delete(button);
+      }
+    });
+    const cleanup = () => {
+      observer.disconnect();
+      win.removeEventListener('pagehide', cleanup);
+      this.sidebars.delete(doc);
+      for (const button of this.buttons) {
+        if (button.ownerDocument === doc) {
+          button.remove();
+          this.buttons.delete(button);
+        }
+      }
+    };
+    this.sidebars.set(doc, cleanup);
+    win.addEventListener('pagehide', cleanup);
+    observer.observe(root, { childList: true, subtree: true });
+    // Readers can be restored before the plugin registers its first render hook.
+    for (const card of root.querySelectorAll(SIDEBAR_CARD)) this.fillCard(card, attachmentID);
+  }
+
+  private toolbar = (event: any) => this.watchSidebar(event.reader, event.doc);
+  private handler = (event: any) => {
+    const data = event.params?.annotation;
+    if (this.stopped || !data?.id || event.reader?.type !== 'pdf'
+      || !['highlight', 'underline'].includes(data.type)) return;
+    this.watchSidebar(event.reader, event.doc);
+    const attachmentID = Number(event.reader.itemID);
+    const card = event.doc.getElementById(`page_${data.id}`)?.closest(SIDEBAR_CARD);
+    if (card) {
+      this.fillCard(card, attachmentID);
+      if (card.querySelector(BUTTON)) return;
+    }
+    // Use the official slot when a reader version has different header markup.
+    event.append(this.createButton(event.doc, attachmentID, String(data.id)));
   };
+
   start(pluginID: string): void {
     this.stopped = false;
-    (Zotero as any).Reader?.registerEventListener('renderSidebarAnnotationHeader', this.handler, pluginID);
+    const manager = (Zotero as any).Reader;
+    manager?.registerEventListener('renderSidebarAnnotationHeader', this.handler, pluginID);
+    manager?.registerEventListener('renderToolbar', this.toolbar, pluginID);
+    for (const reader of manager?._readers ?? []) {
+      if (reader.type !== 'pdf') continue;
+      Promise.resolve(reader._initPromise).then(() => {
+        if (!reader._isUninitialized) this.watchSidebar(reader, reader._iframeWindow?.document);
+      }).catch(error => Zotero.logError(error));
+    }
   }
+
   async stop(): Promise<void> {
     this.stopped = true;
-    (Zotero as any).Reader?.unregisterEventListener('renderSidebarAnnotationHeader', this.handler);
+    const manager = (Zotero as any).Reader;
+    manager?.unregisterEventListener('renderSidebarAnnotationHeader', this.handler);
+    manager?.unregisterEventListener('renderToolbar', this.toolbar);
+    for (const cleanup of this.sidebars.values()) cleanup();
     for (const button of this.buttons) button.remove();
     this.buttons.clear();
     await Promise.allSettled(this.active.values());

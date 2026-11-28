@@ -33,11 +33,11 @@ try {
   const makeElements = () => Object.fromEntries([...markup.matchAll(/id="([^"]+)"/g)].map(m => [m[1], new Element()]));
   let elements = makeElements();
   const window = { document: { getElementById: id => elements[id], createElementNS: () => new Element(), createXULElement: tag => { assert.equal(tag, 'menuitem'); return new Element(); } } };
-  let categoriesChanged = 0;
+  let scheduleChanges = 0;
   let syncRequests = 0;
   const syncModes = [];
   const pane = new PrefsPane({
-    onCategoriesChanged: () => { categoriesChanged++; },
+    onScheduleChanged: () => { scheduleChanges++; },
     onSyncNow: async (prefs, onProgress, manualVision) => {
       syncModes.push(manualVision);
       syncRequests++;
@@ -87,13 +87,35 @@ try {
   elements['zos-color-ffd400'].value = '研究贡献';
   elements['zos-color-ff6666'].value = '局限性';
   await elements['zos-save-settings'].fire('click');
-  assert.equal(categoriesChanged, 1);
+  assert.equal(scheduleChanges, 0, 'other settings do not restart the timer');
+  const interval = elements['zos-auto-sync-minutes'];
+  const autoSync = elements['zos-auto-sync'];
+  assert.equal(interval.value, '60');
+  interval.value = '17';
+  await interval.fire('change');
+  assert.equal(values.get('extensions.obsidianSync.autoSyncMinutes'), 17);
+  assert.equal(scheduleChanges, 1);
+  for (const invalid of ['', '0', '-1', '1.5', '40000']) {
+    interval.value = invalid;
+    await interval.fire('change');
+    assert.equal(interval.value, '17');
+    assert.equal(scheduleChanges, 1);
+  }
+  autoSync.checked = false;
+  await autoSync.fire('change');
+  assert.equal(interval.disabled, true);
+  assert.equal(values.get('extensions.obsidianSync.autoSync'), false);
+  autoSync.checked = true;
+  await autoSync.fire('change');
+  assert.equal(interval.disabled, false);
+  assert.equal(scheduleChanges, 3);
   const saved = JSON.parse(values.get('extensions.obsidianSync.annotationCategories'));
   assert.equal(saved['#ffd400'], '研究贡献');
   assert.equal(saved['#ff6666'], '局限性');
   elements = makeElements();
   pane.onPaneLoad(window);
   await settle();
+  assert.equal(elements['zos-auto-sync-minutes'].value, '17');
   assert.equal(elements['zos-color-ffd400'].value, '研究贡献');
   elements['zos-color-ffd400'].value = '';
   await elements['zos-save-settings'].fire('click');

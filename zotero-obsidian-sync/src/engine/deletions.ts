@@ -12,9 +12,10 @@ export function setDeletionPolicy(value: DeletionPolicy): void {
   Zotero.Prefs.set(PREF, value, true);
 }
 
-/** Runs after deletion notifications settle, outside the Notifier transaction. */
-export async function syncDeletedNotes(state: StateStore, vaultPath: string): Promise<number> {
+/** Only a user-initiated sync may ask for a deletion decision. */
+export async function syncDeletedNotes(state: StateStore, vaultPath: string, allowPrompt = true): Promise<number> {
   if (!vaultPath || state.vaultPath !== vaultPath) return 0;
+  if (!allowPrompt && getDeletionPolicy() === 'ask') return 0;
   const candidates: Array<{ libraryID: number; key: string; path: string }> = [];
   for (const libraryID of state.libraryIDs) {
     for (const [key, note] of Object.entries(state.library(libraryID).items)) {
@@ -32,6 +33,7 @@ export async function syncDeletedNotes(state: StateStore, vaultPath: string): Pr
   if (!candidates.length) return 0;
   let policy = getDeletionPolicy();
   if (policy === 'ask') {
+    if (!allowPrompt) return 0;
     const prompt = Services.prompt;
     const remember = { value: false };
     const flags = prompt.BUTTON_POS_0 * prompt.BUTTON_TITLE_IS_STRING

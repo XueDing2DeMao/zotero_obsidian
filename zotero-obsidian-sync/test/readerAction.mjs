@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
+import { JSDOM } from 'jsdom';
 import * as fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,7 +9,8 @@ const dir = await fs.mkdtemp(join(tmpdir(), 'zos-reader-action-'));
 try {
   await build({ stdin: { contents: `export * from './src/vision/readerAction'; export * from './src/vision/pdfRegion'; export * from './src/engine/annotations'; export * from './src/vision/imageInput';`, resolveDir: process.cwd() }, bundle: true, format: 'esm', platform: 'browser', outfile: join(dir, 'action.mjs') });
   const { ReaderRecognitionAction, PDFRegionReader, updateAnnotations, chooseAnnotationImage } = await import(pathToFileURL(join(dir, 'action.mjs')));
-  let handler, calls = 0, saves = 0, syncs = 0, fail = false, hold, release, cancel = false;
+  const handlers = new Map();
+  let calls = 0, saves = 0, syncs = 0, fail = false, hold, release, cancel = false;
   const notices = [];
   let modelText='The carbide is M6C.';
   const annotation = { key: 'ANNO0001', libraryID: 1, parentItemID: 11, annotationType: 'highlight', annotationText: 'M6C', annotationPosition: JSON.stringify({pageIndex:0,rects:[[0,0,100,30]]}), annotationComment: '我的原评论', isEditable: () => true, saveTx: async () => { saves++; } };
@@ -20,7 +22,14 @@ try {
   globalThis.IOUtils = { stat: async () => ({size:8}), read: async () => new Uint8Array([137,80,78,71,13,10,26,10]), makeDirectory: p => fs.mkdir(p,{recursive:true}), writeUTF8: (p,v) => fs.writeFile(p,v) };
   globalThis.Zotero = {
     DataDirectory: {dir}, Prefs:{get: key => prefs[key.split('.').at(-1)]},
-    Reader: {registerEventListener: (type,h) => {assert.equal(type,'renderSidebarAnnotationHeader');handler=h;}, unregisterEventListener: (type,h) => assert.equal(h,handler)},
+    Reader: {
+      _readers: [],
+      registerEventListener: (type, handler) => handlers.set(type, handler),
+      unregisterEventListener: (type, handler) => {
+        assert.equal(handlers.get(type), handler);
+        handlers.delete(type);
+      },
+    },
     Items: { getAsync: async ids => ids.map(id => id===11?attachment:parent), getByLibraryAndKeyAsync: async (_,key) => key===annotation.key?annotation:false },
     getMainWindow: () => ({AbortController,btoa,fetch: async () => {
       calls++; if(hold) await new Promise(r=>{release=r;});
@@ -43,21 +52,57 @@ try {
   await assert.rejects(chooseAnnotationImage(), /PNG 或 JPEG/);
   IOUtils.read = savedRead;
   const action = new ReaderRecognitionAction(async p => {assert.equal(p,parent);assert.match(annotation.annotationText,/\$M_\{6\}C\$/);assert.ok(saves>0);syncs++;return '已同步';}, async (a, position) => {assert.equal(a,attachment);assert.equal(position,annotation.annotationPosition);if(cancel) throw new Error('PDF 区域渲染失败');return {images:['data:image/png;base64,test'],scriptHints:[{plain:'M6C',latex:'M_{6}C',kind:'sub',count:1,repair:true}]};});
+  const { window } = new JSDOM('<main id="reader-ui"><div id="annotations"></div></main>');
+  const doc = window.document;
+  const list = doc.querySelector('#annotations');
+  const markup = (key, type) => `<div data-sidebar-annotation-id="${key}"><div class="preview"><header>
+    <div class="start"><i class="icon icon-${type}"></i><span id="page_${key}"></span></div>
+    <div class="end"><div class="custom-sections"></div><button class="more"></button></div>
+    </header></div></div>`;
+  list.innerHTML = markup('ANNO0001','highlight') + markup('OLD00002','underline') + markup('NOTE0001','note');
+  const reader = { type:'pdf', itemID:11, _iframeWindow:window, _initPromise:Promise.resolve() };
+  Zotero.Reader._readers.push(reader);
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const buttons = () => [...list.querySelectorAll('.zos-recognize-annotation')];
   action.start('plugin');
-  let menu;
-  const doc = {createElement: () => ({dataset:{},style:{},isConnected:true,setAttribute(){},addEventListener(t,h){this[t]=h;},remove(){this.isConnected=false;}})};
-  handler({doc,params:{annotation:{id:'ANNO0001',type:'highlight'}},reader:{itemID:11,type:'pdf'},append:m=>menu=m});
+  await settle();
+  assert.deepEqual(buttons().map(b => b.dataset.recognitionID), ['11-ANNO0001', '11-OLD00002']);
+  const handler = handlers.get('renderSidebarAnnotationHeader');
+  const render = (id, type) => handler({ doc, params:{ annotation:{id,type} }, reader,
+    append: button => doc.getElementById('page_' + id).closest('header').querySelector('.custom-sections').append(button) });
+  list.insertAdjacentHTML('beforeend', markup('NEW00001','highlight'));
+  render('NEW00001', 'highlight');
+  render('NEW00001', 'highlight');
+  render('NOTE0001', 'note');
+  list.lastElementChild.className = 'annotation selected';
+  list.lastElementChild.className = 'annotation';
+  await settle();
+  assert.equal(buttons().length, 3);
+  for (const b of buttons()) assert.equal(b.nextElementSibling.className, 'more');
+  const old = buttons()[0];
+  list.firstElementChild.outerHTML = markup('ANNO0001','highlight');
+  await settle();
+  assert.equal(old.isConnected, false);
+  let menu = buttons()[0];
+  assert.equal(menu.dataset.recognitionID, '11-ANNO0001');
   assert.match(menu.title,/写入标注正文并同步/);
   assert.equal(menu.textContent,'𝑥₂');
-  assert.equal(calls,0,'rendering menu never calls API');
-  let added=false;
-  handler({doc,params:{annotation:{id:'A',type:'note'}},reader:{itemID:11,type:'pdf'},append:()=>added=true});assert.equal(added,false);
+  assert.equal(calls,0,'rendering existing, new or remounted cards never calls the model');
+
+  const second = new JSDOM('<main id="reader-ui"></main>').window;
+  handlers.get('renderToolbar')({ reader:{ type:'pdf', itemID:17 }, doc:second.document });
+  second.document.querySelector('main').innerHTML = markup('ANNO0001','underline');
+  await settle();
+  assert.equal(second.document.querySelector('.zos-recognize-annotation').dataset.recognitionID, '17-ANNO0001');
+  second.dispatchEvent(new second.Event('pagehide'));
+  assert.equal(second.document.querySelector('.zos-recognize-annotation'), null);
+  second.close();
   cancel=true; await action.run(11,'ANNO0001'); assert.equal(calls,0); assert.equal(saves,0);
   cancel=false;
-  menu.click({preventDefault(){},stopPropagation(){}});
+  menu.click();
   await action.run(11,'ANNO0001');
   assert.equal(menu.disabled,false);
-  assert.equal(saves,1); assert.equal(syncs,1);assert.equal(menu.textContent,'✓');
+  assert.equal(saves,1); assert.equal(syncs,1);assert.equal(menu.textContent,'𝑥₂✓');
   assert.equal(annotation.annotationComment,'我的原评论','comments are untouched');
   assert.equal(annotation.annotationText,'The carbide is $M_{6}C$.','replace excerpt with recognition only');
   assert.ok(!annotation.annotationText.includes('【'));
@@ -80,11 +125,16 @@ try {
   annotation.annotationText=before;
   await action.run(11,'ANNO0001');assert.equal(annotation.annotationText,before,'identical recognition does not duplicate text');assert.equal(saves,1);
   fail=true; await action.run(11,'ANNO0001');assert.equal(annotation.annotationText,before);assert.equal(syncs,2);
-  assert.ok(!notices.join('').includes('secret'));assert.equal(menu.textContent,'!');assert.ok(!menu.title.includes('secret'));
+  assert.ok(!notices.join('').includes('secret'));assert.equal(menu.textContent,'𝑥₂!');assert.ok(!menu.title.includes('secret'));
   fail=false;hold=true;
   const task=action.run(11,'ANNO0001');
   await new Promise(r=>setImmediate(r));
   assert.equal(menu.disabled,true);
+  list.firstElementChild.outerHTML = markup('ANNO0001','highlight');
+  await settle();
+  menu = buttons()[0];
+  assert.equal(menu.disabled,true,'a remounted button reflects the active recognition');
+  assert.equal(menu.textContent,'𝑥₂…');
   const count=calls;
   const duplicate=action.run(11,'ANNO0001');
   annotation.annotationComment='识别期间新增评论';release();await Promise.all([task,duplicate]);
@@ -110,5 +160,12 @@ try {
   annotation.annotationIsExternal=true;
   await action.run(11,'ANNO0001');assert.equal(calls,callsBeforeExternal,'external read-only annotations are rejected');
   await action.stop();assert.equal(menu.isConnected,false);await action.run(11,'ANNO0001');assert.equal(calls,callsBeforeExternal);
+  assert.equal(buttons().length,0);
+  assert.equal(handlers.size,0);
+  list.innerHTML = markup('AFTEREND','highlight');
+  await settle();
+  assert.equal(buttons().length,0,'stopping disconnects the observer');
+  window.close();
+  console.log('✅ existing and new PDF annotations keep one recognition button across selection and rerender');
   console.log('✅ excerpt replacement, comment preservation, concurrent edits, rollback, backup and Markdown sync passed');
 } finally {await fs.rm(dir,{recursive:true,force:true});}

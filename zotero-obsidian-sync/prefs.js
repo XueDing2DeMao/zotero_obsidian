@@ -6,6 +6,7 @@ pref("extensions.obsidianSync.unfiledFolder", "未分类");
 pref("extensions.obsidianSync.truncateTitle", 120);
 
 pref("extensions.obsidianSync.autoSync", true);
+pref("extensions.obsidianSync.autoSyncMinutes", 60);
 
 pref("extensions.obsidianSync.deletionPolicy", "ask");
 pref("extensions.obsidianSync.vision.enabled", false);
