@@ -59,12 +59,16 @@ export class ReaderRecognitionAction {
   }
 
   private watchSidebar(reader: any, doc: Document): void {
-    if (this.stopped || reader?.type !== 'pdf' || !doc || this.sidebars.has(doc)) return;
+    if (this.stopped || reader?.type !== 'pdf') return;
+    // Use the same wrapped document for startup and content-originated render events.
+    doc = reader._iframeWindow?.document ?? doc;
+    if (!doc || this.sidebars.has(doc)) return;
     const root = doc.getElementById('reader-ui');
     const win = doc.defaultView;
     if (!root || !win) return;
     const attachmentID = Number(reader.itemID);
-    const observer = new win.MutationObserver(records => {
+    const Observer: typeof MutationObserver = Zotero.getMainWindow()?.MutationObserver ?? win.MutationObserver;
+    const observer = new Observer(records => {
       const cards = new Set<Element>();
       for (const record of records) {
         const parent = (record.target as Element).closest?.(SIDEBAR_CARD);
@@ -92,9 +96,9 @@ export class ReaderRecognitionAction {
         }
       }
     };
+    observer.observe(root, { childList: true, subtree: true });
     this.sidebars.set(doc, cleanup);
     win.addEventListener('pagehide', cleanup);
-    observer.observe(root, { childList: true, subtree: true });
     // Readers can be restored before the plugin registers its first render hook.
     for (const card of root.querySelectorAll(SIDEBAR_CARD)) this.fillCard(card, attachmentID);
   }
