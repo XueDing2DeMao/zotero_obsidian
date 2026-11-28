@@ -5,8 +5,17 @@
 #zotero-obsidian-sync-prefs .zos-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 #zotero-obsidian-sync-prefs .zos-intro { color: var(--zos-muted); margin: 0 0 20px; }
 #zotero-obsidian-sync-prefs .zos-section { display: block; min-width: 0; background: var(--zos-panel); border: 1px solid var(--zos-line); border-radius: 12px; padding: 0 20px; margin: 0 0 16px; }
-#zotero-obsidian-sync-prefs .zos-top { padding: 16px 20px; }
-#zotero-obsidian-sync-prefs .zos-top .zos-switch { font-size: 16px; font-weight: 600; }
+#zotero-obsidian-sync-prefs .zos-top { container: sync-options / inline-size; }
+#zotero-obsidian-sync-prefs .zos-sync-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title toggle"; align-items: center; gap: 8px 16px; min-height: 52px; padding: 10px 0; }
+#zotero-obsidian-sync-prefs .zos-sync-row + .zos-sync-row { border-block-start: 1px solid var(--zos-line); }
+#zotero-obsidian-sync-prefs .zos-timed-row { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "title interval toggle"; }
+#zotero-obsidian-sync-prefs .zos-sync-row > label { grid-area: title; margin: 0; font-size: 16px; font-weight: 600; cursor: pointer; }
+#zotero-obsidian-sync-prefs .zos-sync-row > .zos-toggle { grid-area: toggle; }
+#zotero-obsidian-sync-prefs .zos-interval { grid-area: interval; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; color: var(--zos-muted); }
+#zotero-obsidian-sync-prefs #zos-auto-sync-minutes { width: calc(6ch + 34px); padding-inline: 6px; text-align: end; font-variant-numeric: tabular-nums; color: var(--fill-primary, CanvasText); }
+@container sync-options (max-width: 350px) {
+  #zotero-obsidian-sync-prefs .zos-timed-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title toggle" "interval interval"; }
+}
 #zotero-obsidian-sync-prefs .zos-field { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: center; gap: 16px; margin-top: 12px; }
 #zotero-obsidian-sync-prefs input:is([type="text"], [type="password"], [type="number"]),
 #zotero-obsidian-sync-prefs menulist { width: 100%; min-width: 0; height: var(--zos-control-height); min-height: var(--zos-control-height); margin: 0; padding: 0 10px; border: 1px solid var(--zos-line); border-radius: 8px; background: var(--zos-panel); color: inherit; font: inherit; }
@@ -21,10 +30,10 @@
 #zotero-obsidian-sync-prefs .zos-input-action input { flex: 1; }
 #zotero-obsidian-sync-prefs input[type="checkbox"] { width: 18px; height: 18px; margin: 0; flex-shrink: 0; accent-color: var(--zos-accent); }
 #zotero-obsidian-sync-prefs .zos-switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 28px; cursor: pointer; }
-#zotero-obsidian-sync-prefs .zos-switch input { appearance: none; position: relative; width: 40px; height: 24px; border-radius: 12px; background: light-dark(#bcbcc4, #666670); border: 1px solid transparent; cursor: pointer; }
-#zotero-obsidian-sync-prefs .zos-switch input::before { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #0003; }
-#zotero-obsidian-sync-prefs .zos-switch input:checked { background: #007aff; }
-#zotero-obsidian-sync-prefs .zos-switch input:checked::before { transform: translateX(16px); }
+#zotero-obsidian-sync-prefs input.zos-toggle { appearance: none; position: relative; width: 40px; height: 24px; border-radius: 12px; background: light-dark(#bcbcc4, #666670); border: 1px solid transparent; cursor: pointer; }
+#zotero-obsidian-sync-prefs input.zos-toggle::before { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #0003; }
+#zotero-obsidian-sync-prefs input.zos-toggle:checked { background: #007aff; }
+#zotero-obsidian-sync-prefs input.zos-toggle:checked::before { transform: translateX(16px); }
 #zotero-obsidian-sync-prefs summary { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 12px 0; list-style: none; cursor: pointer; font-size: 16px; font-weight: 600; }
 #zotero-obsidian-sync-prefs summary::-webkit-details-marker { display: none; }
 #zotero-obsidian-sync-prefs summary::after { content: ""; width: 8px; height: 8px; flex: 0 0 8px; margin-left: auto; margin-right: 4px; border-right: 1.5px solid var(--zos-muted); border-bottom: 1.5px solid var(--zos-muted); transform: rotate(-45deg); }
@@ -57,9 +66,19 @@
 </html:style>
 <html:p class="zos-intro">将文献与批注同步到你的知识库</html:p>
 <html:div class="zos-section zos-top">
-<html:label class="zos-switch"><html:span>定时自动同步</html:span><html:input type="checkbox" role="switch" id="zos-auto-sync" /></html:label>
-<html:div class="zos-field"><html:label for="zos-auto-sync-minutes">同步间隔（分钟）</html:label><html:input id="zos-auto-sync-minutes" type="number" min="1" step="1" required="required" /></html:div>
-<html:label class="zos-switch zos-card-footer"><html:span>关闭 PDF 后同步当前文献</html:span><html:input type="checkbox" role="switch" id="zos-sync-on-pdf-close" /></html:label>
+<html:div class="zos-sync-row zos-timed-row">
+  <html:label for="zos-auto-sync">定时自动同步</html:label>
+  <html:input class="zos-toggle" type="checkbox" role="switch" id="zos-auto-sync" />
+  <html:div class="zos-interval">
+    <html:span aria-hidden="true">每</html:span>
+    <html:input id="zos-auto-sync-minutes" type="number" min="1" step="1" required="required" aria-label="同步间隔（分钟）" />
+    <html:span aria-hidden="true">分钟</html:span>
+  </html:div>
+</html:div>
+<html:div class="zos-sync-row">
+  <html:label for="zos-sync-on-pdf-close">关闭 PDF 后同步当前文献</html:label>
+  <html:input class="zos-toggle" type="checkbox" role="switch" id="zos-sync-on-pdf-close" />
+</html:div>
 </html:div>
 <html:details class="zos-section" id="zos-location-section" open="open">
 <html:summary><html:span>同步位置</html:span><html:span id="zos-vault-summary" class="zos-muted zos-summary-meta" /></html:summary>
@@ -123,7 +142,7 @@
 <html:p class="zos-muted">选择“每次询问”时，点击“立即同步”可确认待处理的删除。移除的笔记可从回收站恢复。</html:p>
 </html:div></html:details>
 <html:details class="zos-section"><html:summary>公式与上下标识别</html:summary><html:div class="zos-content">
-<html:label class="zos-switch"><html:span>允许手动调用视觉模型</html:span><html:input id="zos-vision-enabled" type="checkbox" role="switch" /></html:label>
+<html:label class="zos-switch"><html:span>允许手动调用视觉模型</html:span><html:input class="zos-toggle" id="zos-vision-enabled" type="checkbox" role="switch" /></html:label>
 <html:div class="zos-field"><html:label>模型厂商</html:label><menulist id="zos-vision-provider" native="true" aria-label="模型厂商"><menupopup id="zos-vision-provider-popup" /></menulist></html:div>
 <html:div class="zos-field"><html:label for="zos-vision-endpoint">API 地址</html:label><html:input id="zos-vision-endpoint" type="text" placeholder="https://api.openai.com/v1/responses" /></html:div>
 <html:div class="zos-field"><html:label for="zos-vision-model">模型</html:label><html:input id="zos-vision-model" type="text" placeholder="支持图像输入的模型名称" /></html:div>
