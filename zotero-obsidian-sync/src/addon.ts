@@ -37,10 +37,7 @@ export class ObsidianSyncAddon {
     const [pdf] = await Zotero.Items.getAsync([id]);
     if (!pdf?.isPDFAttachment?.() || pdf.libraryID !== Zotero.Libraries.userLibraryID) throw new Error('请选择个人文库中的 PDF');
     const parent = pdf.parentItemID && (await Zotero.Items.getAsync([pdf.parentItemID]))[0];
-    if (!parent || !getPrefs().vaultPath || !parent.getCollections().some(c =>
-      getSelectedCollectionKeys().includes(Zotero.Collections.get(c)?.key ?? ''))) {
-      throw new Error('请先配置 Obsidian 笔记库，并勾选此篇文献所在的分类');
-    }
+    if (!parent || parent.deleted) throw new Error('请打开文献下的 PDF 附件');
     const note = await this.trackedNote(pdf, parent);
     const attachments = await Zotero.Items.getAsync(parent.getAttachments());
     const pdfs = [pdf, ...attachments.filter(a => a.key !== pdf.key && !a.deleted && a.isPDFAttachment?.())];
@@ -52,7 +49,7 @@ export class ObsidianSyncAddon {
     }
   }, async (id, batch) => { await this.syncReaderPDF(id, true, undefined, batch); });
   private readonly readerSync = new ReaderSync((id, manual, win) => this.syncReaderPDF(id, manual, win),
-    (id, _doc, signal, win) => this.figureSidebar.open(id, win, signal));
+    (reader, doc) => this.figureSidebar.readerOpened(reader, doc));
   private stopped = false;
   private activeSync: Promise<unknown> | null = null;
   private readonly state = new StateStore();
@@ -115,6 +112,7 @@ export class ObsidianSyncAddon {
       `ObsidianSync: init ${ctx.id} v${ctx.version} (Zotero ${Zotero.version})`,
     );
     (this as any).prefsPane = new PrefsPane({
+      onAutoFigureScanDisabled: () => this.figureSidebar.cancelAutomatic(),
       onScheduleChanged: () => this.schedule.start(true),
       onSyncNow: (prefs, onProgress) => this.syncAll(prefs, true, getSelectedCollectionKeys(), onProgress),
     });

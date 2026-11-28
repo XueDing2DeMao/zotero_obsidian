@@ -13,12 +13,13 @@ import { DEFAULT_CATEGORIES, ANNOTATION_COLORS, getAnnotationCategories, saveAnn
  * listeners and persistence all happen here (runs in plugin scope).
  */
 
-import { getPrefs, setPref, PluginPrefs, autoSyncEnabled, syncOnPdfCloseEnabled, getAutoSyncMinutes, validAutoSyncMinutes, MAX_AUTO_SYNC_MINUTES } from './prefsManager';
+import { getPrefs, setPref, PluginPrefs, autoSyncEnabled, autoFigureScanEnabled, syncOnPdfCloseEnabled, getAutoSyncMinutes, validAutoSyncMinutes, MAX_AUTO_SYNC_MINUTES } from './prefsManager';
 import { discoverVaults, testVaultWritable, VaultInfo } from './vault/vaultStore';
 import { SyncReport, SyncProgress } from './engine/syncEngine';
 
 export interface PrefsPaneDelegate {
   onScheduleChanged(): void;
+  onAutoFigureScanDisabled(): void;
   onSyncNow(prefs: PluginPrefs, onProgress?: (progress: SyncProgress) => void): Promise<SyncReport>;
 }
 
@@ -382,6 +383,8 @@ export class PrefsPane {
     };
     $('zos-sync-now').addEventListener('click', sync);
 
+    const autoFigures = $('zos-auto-figure-scan');
+    autoFigures.checked = autoFigureScanEnabled();
     const closeSync = $('zos-sync-on-pdf-close');
     closeSync.checked = syncOnPdfCloseEnabled();
     const autoSync = $('zos-auto-sync');
@@ -395,11 +398,19 @@ export class PrefsPane {
       const modes: string[] = [];
       if (autoSync.checked) modes.push(`每 ${getAutoSyncMinutes()} 分钟`);
       if (closeSync.checked) modes.push('关闭 PDF 时同步');
-      const text = modes.join(' · ') || '仅手动同步';
+      if (!modes.length) modes.push('仅手动同步');
+      if (autoFigures.checked) modes.push('自动识图');
+      const text = modes.join(' · ');
       summary.textContent = text;
       summary.setAttribute('title', text);
     };
     updateSyncSummary();
+    autoFigures.addEventListener('change', () => {
+      Zotero.Prefs.set('extensions.obsidianSync.autoFigureScan', autoFigures.checked, true);
+      if (!autoFigures.checked) this.delegate.onAutoFigureScanDisabled();
+      updateSyncSummary();
+      setStatus(autoFigures.checked ? '下次打开 PDF 时将自动识别插图。' : '自动识别已关闭，可在文献插图侧栏手动识别。');
+    });
     closeSync.addEventListener('change', () => {
       Zotero.Prefs.set('extensions.obsidianSync.syncOnPdfClose', closeSync.checked, true);
       updateSyncSummary();

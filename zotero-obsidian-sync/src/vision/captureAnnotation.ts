@@ -127,17 +127,21 @@ export function captureAnnotationImages(attachment: any, position: string, exact
 
 export async function scanFigures(attachment: ZoteroItem, signal: AbortSignal, progress: ScanProgress) {
   // Keep thumbnails and a digest in the gallery, without retaining every full PDF.
-  signal.throwIfAborted();
-  const { encoded, digest } = await readPDF(attachment, true, true, signal);
-  const figures = await enqueue(() => inFrame({ type: 'scan', pdf: encoded, publicationPages: publicationPages(attachment.topLevelItem) }, reply => {
-    if (!Array.isArray(reply.figures) || !reply.figures.every((f: DetectedFigure) =>
-      f && /^[a-z0-9-]{1,64}$/.test(f.id) && typeof f.tag === 'string' && typeof f.comment === 'string'
-      && typeof f.pageLabel === 'string' && Number.isSafeInteger(f.pageIndex) && f.pageIndex >= 0
-      && typeof f.thumbnail === 'string' && (!f.thumbnail || f.thumbnail.startsWith('data:image/png;base64,'))
-      && Array.isArray(f.rect) && f.rect.length === 4 && f.rect.every(Number.isFinite)
-      && f.rect[2] > f.rect[0] && f.rect[3] > f.rect[1])) throw new Error('PDF 插图识别结果无效');
-    return reply.figures as DetectedFigure[];
-  }, signal, progress));
+  // Queue the file read as well as PDF.js work when several readers open together.
+  const { figures, digest } = await enqueue(async () => {
+    signal.throwIfAborted();
+    const { encoded, digest } = await readPDF(attachment, true, true, signal);
+    const figures = await inFrame({ type: 'scan', pdf: encoded, publicationPages: publicationPages(attachment.topLevelItem) }, reply => {
+      if (!Array.isArray(reply.figures) || !reply.figures.every((f: DetectedFigure) =>
+        f && /^[a-z0-9-]{1,64}$/.test(f.id) && typeof f.tag === 'string' && typeof f.comment === 'string'
+        && typeof f.pageLabel === 'string' && Number.isSafeInteger(f.pageIndex) && f.pageIndex >= 0
+        && typeof f.thumbnail === 'string' && (!f.thumbnail || f.thumbnail.startsWith('data:image/png;base64,'))
+        && Array.isArray(f.rect) && f.rect.length === 4 && f.rect.every(Number.isFinite)
+        && f.rect[2] > f.rect[0] && f.rect[3] > f.rect[1])) throw new Error('PDF 插图识别结果无效');
+      return reply.figures as DetectedFigure[];
+    }, signal, progress);
+    return { figures, digest };
+  });
   return { figures, render: async (ids: string[], signal: AbortSignal, progress: (count: number) => void) => {
     signal.throwIfAborted();
     const current = await readPDF(attachment, true, true, signal);

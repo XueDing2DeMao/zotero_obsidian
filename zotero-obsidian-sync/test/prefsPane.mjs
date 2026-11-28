@@ -35,8 +35,10 @@ try {
   const window = { document: { getElementById: id => elements[id], createElementNS: () => new Element(), createXULElement: tag => { assert.equal(tag, 'menuitem'); return new Element(); } } };
   let scheduleChanges = 0;
   let syncRequests = 0;
+  let cancelledAutoScans = 0;
   const syncModes = [];
   const pane = new PrefsPane({
+    onAutoFigureScanDisabled: () => cancelledAutoScans++,
     onScheduleChanged: () => { scheduleChanges++; },
     onSyncNow: async (prefs, onProgress, manualVision) => {
       syncModes.push(manualVision);
@@ -55,7 +57,16 @@ try {
   const syncSection = elements['zos-sync-section'];
   const syncExpandedKey = 'extensions.obsidianSync.ui.syncExpanded';
   assert.equal(syncSection.open, false);
+  assert.equal(elements['zos-sync-summary'].textContent, '每 60 分钟 · 关闭 PDF 时同步 · 自动识图');
+  const figureToggle = elements['zos-auto-figure-scan'];
+  assert.equal(figureToggle.checked, true);
+  figureToggle.checked = false;
+  await figureToggle.fire('change');
+  assert.equal(values.get('extensions.obsidianSync.autoFigureScan'), false);
+  assert.equal(cancelledAutoScans, 1);
   assert.equal(elements['zos-sync-summary'].textContent, '每 60 分钟 · 关闭 PDF 时同步');
+  assert.match(markup, /<html:label for="zos-auto-figure-scan">打开 PDF 时自动识别插图<\/html:label>/);
+  assert.match(markup, /class="zos-toggle" type="checkbox" role="switch" id="zos-auto-figure-scan"/);
   syncSection.open = true;
   await syncSection.fire('toggle');
   assert.equal(values.get(syncExpandedKey), true);
@@ -145,6 +156,13 @@ try {
   assert.equal(elements['zos-sync-section'].open, false);
   assert.equal(elements['zos-sync-summary'].textContent, '每 17 分钟');
   assert.equal(elements['zos-sync-on-pdf-close'].checked, false);
+  assert.equal(elements['zos-auto-figure-scan'].checked, false);
+  elements['zos-auto-figure-scan'].checked = true;
+  await elements['zos-auto-figure-scan'].fire('change');
+  assert.equal(values.get('extensions.obsidianSync.autoFigureScan'), true);
+  assert.equal(cancelledAutoScans, 1);
+  assert.equal(scheduleChanges, 3);
+  assert.equal(syncRequests, 0);
   assert.equal(elements['zos-color-ffd400'].value, '研究贡献');
   elements['zos-color-ffd400'].value = '';
   await elements['zos-save-settings'].fire('click');

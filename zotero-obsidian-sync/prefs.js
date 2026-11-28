@@ -8,6 +8,7 @@ pref("extensions.obsidianSync.truncateTitle", 120);
 pref("extensions.obsidianSync.autoSync", true);
 pref("extensions.obsidianSync.autoSyncMinutes", 60);
 pref("extensions.obsidianSync.syncOnPdfClose", true);
+pref("extensions.obsidianSync.autoFigureScan", true);
 
 pref("extensions.obsidianSync.deletionPolicy", "ask");
 pref("extensions.obsidianSync.vision.enabled", false);

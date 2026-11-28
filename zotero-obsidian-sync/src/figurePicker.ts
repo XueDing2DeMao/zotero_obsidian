@@ -37,6 +37,8 @@ export function mountFigureGallery(host: HTMLElement, discover: Discover, commit
   let session = new win.AbortController();
   let phase: 'idle' | 'scanning' | 'ready' | 'saving' = 'idle';
 
+  let automatic = false;
+
   function clearResults() {
     session.abort();
     cards.length = 0;
@@ -118,12 +120,13 @@ export function mountFigureGallery(host: HTMLElement, discover: Discover, commit
     refresh();
   }
 
-  async function start() {
+  async function start(auto = false) {
     if (phase === 'scanning' || phase === 'saving') return;
     clearResults();
     session = new win.AbortController();
     const { signal } = session;
     phase = 'scanning';
+    automatic = auto;
     refresh('正在读取本地 PDF…');
     try {
       await discover(signal, (file, files, page, total) => {
@@ -185,7 +188,12 @@ export function mountFigureGallery(host: HTMLElement, discover: Discover, commit
     }
   }
   scan.onclick = () => void start();
-  cancel.onclick = () => { clearResults(); phase = 'idle'; refresh('已取消识别'); };
+  function cancelScan() {
+    clearResults();
+    phase = 'idle';
+    refresh('已取消识别');
+  }
+  cancel.onclick = cancelScan;
   all.onchange = () => {
     for (const { box, figure } of cards) if (figure.available) box.checked = all.checked;
     refresh();
@@ -194,7 +202,8 @@ export function mountFigureGallery(host: HTMLElement, discover: Discover, commit
   remove.onclick = () => void submit(false);
   refresh('');
   return {
-    open() { if (phase === 'idle') void start(); },
+    startAutomatic() { if (phase === 'idle') void start(true); },
+    cancelAutomatic() { if (phase === 'scanning' && automatic) cancelScan(); },
     destroy() { clearResults(); panel.remove(); },
   };
 }

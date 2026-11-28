@@ -10,25 +10,6 @@ const {outputFiles} = await build({
 const {ReaderSync, SyncNotices} = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 const {window} = new JSDOM('<div class="toolbar"><div class="center tools"></div></div>');
 const doc = window.document;
-// jsdom has no Gecko popup widgets. Model their open, dismissal and command events.
-doc.createXULElement = tag => {
-  const el = doc.createElement(tag);
-  if (tag === 'menupopup') {
-    el.openPopup = (anchor, position) => {
-      assert.equal(anchor, doc.querySelector('.zos-sync-current-pdf'));
-      assert.equal(position, 'after_start');
-    };
-    el.hidePopup = () => el.dispatchEvent(new window.Event('popuphidden'));
-  }
-  return el;
-};
-const menu = () => doc.querySelector('.zos-reader-menu');
-function choose(label) {
-  const popup = menu();
-  const item = [...popup.children].find(el => el.getAttribute('label') === label);
-  item.dispatchEvent(new window.Event('command'));
-  popup.hidePopup();
-}
 let toolbar;
 let closeEnabled = true;
 const actions = [];
@@ -39,13 +20,9 @@ globalThis.Zotero = {
 };
 mock.timers.enable({apis:['setTimeout']});
 try {
-  const imports = [];
-  let finishImport;
+  const opened = [];
   const sync = new ReaderSync(async (id, manual) => {actions.push([id,manual]); return '已同步';},
-    async (id, readerDoc, signal) => {
-      imports.push({ id, readerDoc, signal });
-      await new Promise(resolve => { finishImport = resolve; });
-    });
+    reader => opened.push(reader.itemID));
   sync.start('test');
   const render = type => toolbar({reader:{itemID:101,type,tabID:'reader-a',_window:window},doc});
   render('epub');
@@ -56,36 +33,16 @@ try {
   assert.match(buttons[0].querySelector('img').src,/^data:image\/png;base64,/);
   const button = buttons[0];
   assert.equal(doc.querySelectorAll('.toolbar .center button').length, 1);
-  button.focus();
-  button.click();
-  assert.deepEqual([...menu().children].map(el => el.getAttribute('label')), ['同步', '导入插图']);
-  assert.equal(button.getAttribute('aria-expanded'), 'true');
-  button.click();
-  assert.equal(menu(), null);
-  assert.equal(button.getAttribute('aria-expanded'), 'false');
-  mock.timers.tick(1500);
-  assert.deepEqual(actions, []);
-  assert.deepEqual(imports, []);
-
-  button.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
-  choose('导入插图');
-  assert.equal(imports.length, 1);
-  assert.equal(imports[0].id, 101);
-  assert.equal(imports[0].readerDoc, doc);
-  button.click();
-  assert.equal(menu(), null, 'only one figure picker can run for this reader');
-  finishImport();
-  await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(actions, []);
-
-  button.click();
-  choose('同步');
-  button.click();
-  assert.equal(menu(), null, 'menu cannot start a second sync while busy');
+  assert.ok(opened.length > 0 && opened.every(id => id === 101));
+  assert.equal(button.title, '同步当前文献到 Obsidian');
+  assert.equal(button.hasAttribute('aria-haspopup'), false);
+  assert.deepEqual(actions, [], 'opening a PDF does not sync');
+  button.focus(); button.click(); button.click();
+  assert.equal(doc.querySelector('menupopup'), null);
+  assert.equal(button.getAttribute('aria-busy'), 'true');
   mock.timers.tick(1500);
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(actions, [[101,true]]);
-  assert.equal(imports.length, 1);
   assert.equal(doc.activeElement, button);
 
   sync.notify('select','tab',['reader-a']);
@@ -106,8 +63,6 @@ try {
   assert.equal(actions.length,2,'a disabled close trigger cancels pending work');
   closeEnabled=true;
   render('pdf'); sync.notify('close','tab',['reader-a']); button.click(); sync.stop();
-  assert.equal(menu(), null, 'unloading disposes the native menu');
-  assert.equal(imports[0].signal.aborted, true);
   mock.timers.tick(2000);
   assert.equal(actions.length,2);
   assert.equal(doc.querySelector('.zos-sync-current-pdf'),null);
