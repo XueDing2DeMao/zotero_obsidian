@@ -24,6 +24,8 @@ When you open a local PDF from your personal library, the plugin looks for figur
 
 Preview thumbnails by page in the right sidebar, select the figures you want, and import them together. Each figure is embedded in the paper’s Obsidian note with its caption and a citation showing the author, year, and page. Clicking the citation reopens that page in Zotero. For a scanned page, a missed figure, or a single panel, you can select a rectangular region and import it with your comments and tags.
 
+[Steps for importing a figure by hand (in Chinese)](docs/使用说明.md#手动框选插图)
+
 ## Built for literature notes
 
 <table>
