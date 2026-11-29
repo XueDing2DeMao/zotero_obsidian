@@ -14,9 +14,15 @@
 
 ## Where reading meets reflection
 
-**Zotero Obsidian Sync** turns bibliographic information, PDF highlights, and annotations from Zotero into Obsidian notes. Keep managing your papers in Zotero while bringing reading discoveries and your own thinking together in your knowledge base.
+**Zotero Obsidian Sync** brings bibliographic details, PDF highlights, annotations, and selected figures from Zotero into your Obsidian notes. Keep managing your papers in Zotero while bringing reading discoveries and your own thinking together in your knowledge base.
 
 The plugin writes directly to your Obsidian vault. **No additional Obsidian plugin is required.**
+
+## Find PDF figures and import them into a note
+
+When you open a local PDF from your personal library, the plugin looks for figures with numbered captions such as “Fig. 2” or “图 3” in the background. Detection runs on your device for PDFs up to 64 MB and requires no vision model or API key. You can also turn off automatic detection and start a scan from the reader sidebar.
+
+Preview thumbnails by page in the right sidebar, select the figures you want, and import them together. Each figure is embedded in the paper’s Obsidian note with its caption and a citation showing the author, year, and page. Clicking the citation reopens that page in Zotero. For a scanned page, a missed figure, or a single panel, you can select a rectangular region and import it with your comments and tags.
 
 ## Built for literature notes
 
@@ -28,7 +34,7 @@ The plugin writes directly to your Obsidian vault. **No additional Obsidian plug
 </td>
 <td width="50%" valign="top">
 <h3>🖍️ Highlights with context</h3>
-<p>Group highlights by color, detect captioned figures locally and embed selected figures together or a manually selected page region, and keep comments, tags, and links to the source passage.</p>
+<p>Group highlights by color and keep comments, tags, and links to the source passage.</p>
 </td>
 </tr>
 <tr>
