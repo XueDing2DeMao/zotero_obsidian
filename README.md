@@ -2,6 +2,7 @@
   <img src="zotero-obsidian-sync/content/icons/icon-128.png" width="80" height="80" alt="文献同步到 Obsidian 的项目图标" />
   <h1>Zotero Obsidian Sync</h1>
   <p><strong>从文献摘录，到自己的知识库。</strong></p>
+  <p><a href="https://zotero-chinese.com/plugins/"><img src="https://zotero-chinese.com/badges/listed.svg" alt="Zotero 中文社区 · 已收录" /></a></p>
   <p>简体中文 · <a href="README.en.md">English</a></p>
 </div>
 

@@ -14,6 +14,7 @@
 - 每个正式版本使用对应的 GitHub Release，标签格式为 `v<版本号>`。
 - 更新公告只写在对应 Release 的正文中，不写入 README，也不在仓库维护重复的更新公告文件。
 - XPI 只作为对应 Release 的附件发布，文件名为 `zotero-obsidian-sync-v<版本号>.xpi`。
+- 在 `zotero-obsidian-sync/` 运行 `npm run release:pack`，将 `dist/v<版本号>/` 中的 XPI 和配套的 `updates.json` 一并上传后再公开正式 Release。Zotero 通过最新正式 Release 的 `updates.json` 检查更新。
 - 发布前完成适用的测试、构建和安装包校验；公告准确描述更新内容、验证结果与尚未验证的事项。
 - 发布后确认 Release 对应正确的源码提交，附件上传成功且与本地构建产物一致。
 - 不因新版本发布而删除历史 Release 或其附件，除非用户明确要求。

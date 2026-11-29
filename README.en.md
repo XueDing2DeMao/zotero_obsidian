@@ -2,6 +2,7 @@
   <img src="zotero-obsidian-sync/content/icons/icon-128.png" width="80" height="80" alt="Project icon showing a document syncing to Obsidian" />
   <h1>Zotero Obsidian Sync</h1>
   <p><strong>From reading highlights to a knowledge base of your own.</strong></p>
+  <p><a href="https://zotero-chinese.com/plugins/"><img src="https://zotero-chinese.com/badges/listed.svg" alt="Listed in the Zotero Chinese community plugin store" /></a></p>
   <p><a href="README.md">简体中文</a> · English</p>
 </div>
 
